@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs>
+<linearGradient id="w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9a35c"/><stop offset=".5" stop-color="#a8692b"/><stop offset="1" stop-color="#6d3c12"/></linearGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a86e0"/><stop offset="1" stop-color="#c9ecff"/></linearGradient>
+<linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fe04a"/><stop offset="1" stop-color="#2d8a16"/></linearGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9 .06" numOctaves="3" seed="2"/><feColorMatrix values="0 0 0 0 .25  0 0 0 0 .12  0 0 0 0 0  0 0 0 .45 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+</defs>
+<path d="M44 96l-14 26M84 96l14 26M64 100v22" stroke="#5a3210" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="64" cy="122" rx="44" ry="4" fill="#000" opacity=".25"/>
+<rect x="10" y="12" width="108" height="88" rx="3" fill="url(#w)"/>
+<rect x="10" y="12" width="108" height="88" rx="3" filter="url(#grain)"/>
+<path d="M10 12h108l-10 10H20zM10 100h108l-10-10H20z" fill="#fff" opacity=".12"/>
+<path d="M10 12l10 10v68l-10 10zM118 12l-10 10v68l10 10z" fill="#000" opacity=".12"/>
+<rect x="20" y="22" width="88" height="68" fill="#f5efe0"/>
+<rect x="25" y="27" width="78" height="58" fill="url(#sky)" stroke="#8a7a5a" stroke-width=".8"/>
+<path d="M25 70c14-14 30-16 44-8s24 6 34-2v25H25z" fill="url(#hill)"/>
+<path d="M25 76c20-8 40-4 78-10v19H25z" fill="#3fa21f" opacity=".7"/>
+<circle cx="88" cy="40" r="6" fill="#fff7c8"/><path d="M38 44c4-4 10-4 12 0 4-2 8 0 8 3H34c0-2 2-3 4-3z" fill="#fff" opacity=".9"/>
+<rect x="25" y="27" width="78" height="58" fill="url(#gl)"/>
+</svg>

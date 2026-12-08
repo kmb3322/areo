@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs>
+<linearGradient id="lt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a5a2c"/><stop offset=".5" stop-color="#6e3714"/><stop offset="1" stop-color="#4a220a"/></linearGradient>
+<linearGradient id="pg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fffdf2"/><stop offset="1" stop-color="#efe7cf"/></linearGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="bd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b2b2b"/><stop offset=".5" stop-color="#555"/><stop offset="1" stop-color="#1c1c1c"/></linearGradient>
+<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .2  0 0 0 0 .1  0 0 0 0 0  0 0 0 .35 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+</defs>
+<ellipse cx="64" cy="118" rx="46" ry="6" fill="#000" opacity=".28"/>
+<rect x="26" y="12" width="82" height="102" rx="6" fill="url(#pg)" stroke="#bfae84"/>
+<rect x="24" y="10" width="82" height="102" rx="6" fill="url(#pg)" stroke="#c9b98f"/>
+<g stroke="#9fc2df" stroke-width="1.4"><path d="M38 34h60M38 46h60M38 58h60M38 70h60M38 82h60M38 94h44"/></g>
+<path d="M36 22v84" stroke="#e7a3a3" stroke-width="1.2"/>
+<path d="M14 10h24a4 4 0 0 1 4 4v94a4 4 0 0 1-4 4H14a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" fill="url(#lt)"/>
+<path d="M14 10h24a4 4 0 0 1 4 4v94a4 4 0 0 1-4 4H14a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" filter="url(#n)" fill="#000"/>
+<path d="M13 15h24v92H13" fill="none" stroke="#e8c79a" stroke-width="1.4" stroke-dasharray="4 3" opacity=".9"/>
+<path d="M14 10h24a4 4 0 0 1 4 4v40H8V16a6 6 0 0 1 6-6z" fill="url(#sh)"/>
+<rect x="94" y="8" width="7" height="106" rx="2" fill="url(#bd)"/>
+<path d="M60 70l34-40 7 6-34 40-10 4z" fill="#3a8fe0" stroke="#123d6a" stroke-width="1.2"/>
+<path d="M60 70l-3 10 10-4z" fill="#f3d9a6" stroke="#123d6a" stroke-width="1"/><path d="M57 80l1.5-4 2.5 2z" fill="#222"/>
+<path d="M94 30l7 6 3-3.6a3 3 0 0 0-.4-4.3l-2.4-2a3 3 0 0 0-4.3.4z" fill="#e05a5a" stroke="#6a1212" stroke-width="1.2"/>
+<path d="M66 64l30-35" stroke="#fff" stroke-opacity=".6" stroke-width="2"/>
+</svg>

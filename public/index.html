@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3a73">
+<title>새로운 시작</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500&family=Open+Sans:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/aero.css">
+</head>
+<body>
+
+<div id="welcome" class="welcome">
+  <div class="user-tile"><img class="profile-src" src="img/photos/thumb/05-Tulips.jpg" alt=""></div>
+  <div class="welcome-ring"><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+
+<!-- ============ Media Center shell ============ -->
+<main id="shell" class="shell">
+  <div id="wallpaper" class="wallpaper"></div>
+  <div class="mc-tint"></div>
+  <canvas id="xmb" class="xmb"></canvas>
+  <canvas id="bubbles" class="bubbles"></canvas>
+
+  <header class="mc-top">
+    <button class="mc-back" id="mcBack" aria-label="back" hidden></button>
+    <nav class="pivot" id="pivot" aria-label="pages">
+      <div class="pivot-heads" id="pivotHeads" role="tablist">
+        <button class="pivot-h" role="tab" data-page="0">새로운 시작</button>
+        <button class="pivot-h" role="tab" data-page="1">바탕화면</button>
+      </div>
+    </nav>
+    <time class="mc-clock glow" id="mcClock"></time>
+  </header>
+
+  <div class="pages" id="pages">
+  <!-- ============ page 0 · 새로운 시작 (Media Center) ============ -->
+  <section class="page page-start" id="pageStart" role="tabpanel">
+  <div class="mc-home" id="mcHome">
+    <h1 class="mc-title glow" id="mcTitle"></h1>
+    <div class="mc-strip" id="mcStrip"><div class="mc-track" id="mcTrack"></div></div>
+    <div class="dsi-scrub" id="dsiScrub"><div class="dsi-cells" id="dsiCells"></div><div class="dsi-window" id="dsiWindow"></div></div>
+  </div>
+  </section>
+
+  <!-- ============ page 1 · 바탕화면 (Aero desktop) ============ -->
+  <section class="page page-desk" id="pageDesk" role="tabpanel">
+    <div class="desk-icons" id="deskIcons"></div>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="gadget g-clock" title="시계">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <radialGradient id="gcFace" cx="45%" cy="35%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".8" stop-color="#eef2f6"/><stop offset="1" stop-color="#c9d2dc"/></radialGradient>
+            <linearGradient id="gcRim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#9aa6b2"/><stop offset=".55" stop-color="#f5f7f9"/><stop offset="1" stop-color="#5d6a78"/></linearGradient>
+            <linearGradient id="gcGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          </defs>
+          <circle cx="60" cy="62" r="56" fill="#000" opacity=".25"/>
+          <circle cx="60" cy="60" r="56" fill="url(#gcRim)"/>
+          <circle cx="60" cy="60" r="48" fill="url(#gcFace)" stroke="#7d8996"/>
+          <g id="gcTicks"></g>
+          <text x="60" y="84" text-anchor="middle" font-size="7" fill="#7a8794" font-family="Segoe UI, sans-serif" letter-spacing="1">AERO</text>
+          <line id="gcH" x1="60" y1="60" x2="60" y2="34" stroke="#1d2b39" stroke-width="4.2" stroke-linecap="round"/>
+          <line id="gcM" x1="60" y1="60" x2="60" y2="20" stroke="#1d2b39" stroke-width="2.8" stroke-linecap="round"/>
+          <line id="gcS" x1="60" y1="68" x2="60" y2="18" stroke="#d6371c" stroke-width="1.2" stroke-linecap="round"/>
+          <circle cx="60" cy="60" r="3.6" fill="#d6371c" stroke="#5a1408"/>
+          <ellipse cx="60" cy="36" rx="40" ry="24" fill="url(#gcGlass)" opacity=".6"/>
+        </svg>
+      </div>
+      <button class="gadget g-slides" id="gSlides" title="슬라이드 쇼"><img id="gSlideA" alt=""><img id="gSlideB" alt=""></button>
+      <div class="gadget g-meter" title="방문자">
+        <div class="meter"><span class="meter-dial"><i id="needleToday"></i></span><b id="gToday">0</b><small>TODAY</small></div>
+        <div class="meter"><span class="meter-dial"><i id="needleTotal"></i></span><b id="gTotal">0</b><small>TOTAL</small></div>
+      </div>
+    </aside>
+
+    <!-- windows open on the desktop -->
+  <section class="window" id="win-photos" data-app="photos" style="--w:1000px;--h:660px" hidden>
+    <header class="titlebar"><span class="tb-icon ico-album"></span><span class="tb-title">photos</span>
+      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+    <div class="win-body">
+      <div class="cmdbar">
+        <button class="cmd" id="btnUpload" aria-label="upload"><span class="ci ico-up"></span></button>
+        <button class="cmd" id="btnFlip" aria-label="flip 3d"><span class="ci ico-flip"></span></button>
+        <button class="cmd" id="btnShow" aria-label="slide show"><span class="ci ico-play"></span></button>
+        <span class="cmd-sep"></span><span class="cmd-count" id="photoCount"></span>
+        <input type="file" id="fileInput" accept="image/*" multiple hidden>
+      </div>
+      <div class="dropzone" id="dropzone"><div class="thumb-grid" id="thumbGrid"></div><div class="drop-hint"><span class="drop-ico"></span></div></div>
+    </div>
+  </section>
+
+  <section class="window" id="win-guest" data-app="guest" style="--w:720px;--h:640px" hidden>
+    <header class="titlebar"><span class="tb-icon ico-guest"></span><span class="tb-title">guestbook</span>
+      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+    <div class="win-body pane">
+      <form class="gb-form" id="gbForm">
+        <select name="mood" class="w7-combo" aria-label="mood"><option>☀</option><option>💧</option><option>🌿</option><option>☁</option><option>⚡</option></select>
+        <input name="name" class="w7-text" placeholder="name" maxlength="20" required autocomplete="nickname">
+        <textarea name="text" class="w7-text" maxlength="500" required aria-label="message"></textarea>
+        <button class="w7-btn default">OK</button>
+      </form>
+      <ul class="gb-list" id="gbList"></ul>
+    </div>
+  </section>
+
+  <section class="window" id="win-profile" data-app="profile" style="--w:560px;--h:auto" hidden>
+    <header class="titlebar"><span class="tb-icon ico-hompy"></span><span class="tb-title">profile</span>
+      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+    <div class="win-body pane profile">
+      <button class="profile-photo" id="profilePhoto" aria-label="change picture"><img class="profile-src" src="img/photos/thumb/05-Tulips.jpg" alt=""></button>
+      <input type="file" id="profileInput" accept="image/*" hidden>
+      <div class="profile-side">
+        <div class="counter"><span>TODAY <b id="today">0</b></span><span>TOTAL <b id="total">0</b></span></div>
+        <select id="mood" class="w7-combo" aria-label="mood"><option>☀</option><option>💧</option><option>🌿</option><option>☁</option><option>⚡</option></select>
+        <p class="intro" id="intro" contenteditable="true" spellcheck="false"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="window" id="win-backgrounds" data-app="backgrounds" style="--w:760px;--h:auto" hidden>
+    <header class="titlebar"><span class="tb-icon ico-wall"></span><span class="tb-title">backgrounds</span>
+      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+    <div class="win-body pane">
+      <div class="wall-grid" id="wallGrid"></div>
+      <div class="dlg-foot">
+        <label class="w7-check"><input type="checkbox" id="bubbleToggle" checked><span class="box"></span><span class="bub-ico"></span></label>
+        <label class="w7-check"><input type="checkbox" id="waveToggle" checked><span class="box"></span><span class="wave-ico"></span></label>
+        <button class="w7-btn default" data-act="close">OK</button>
+      </div>
+    </div>
+  </section>
+
+    <footer class="taskbar" id="taskbar">
+      <button class="tb-orb" id="tbOrb" aria-label="새로운 시작"></button>
+      <div class="tb-tasks" id="tbTasks"></div>
+      <div class="tb-tray"><button class="tray-ico tray-music" id="trayMusic" aria-label="music"></button><time class="tray-clock" id="trayClock"></time><button class="tb-peek" id="tbPeek" aria-label="show desktop"></button></div>
+    </footer>
+  </section>
+  </div>
+
+  <!-- 3D assistant -->
+  <div class="buddy" id="buddy" hidden>
+    <button class="buddy-character" id="buddyCharacter" type="button" aria-controls="buddyOptions" aria-expanded="false">
+      <canvas id="buddyCanvas" aria-hidden="true"></canvas>
+    </button>
+    <div class="buddy-options" id="buddyOptions" hidden>
+      <label>도우미
+        <select id="buddyPicker" class="w7-combo">
+          <option value="rover">로버</option>
+          <option value="kairu">카일</option>
+        </select>
+      </label>
+    </div>
+  </div>
+</main>
+
+<!-- ============ 추억 광장 (memory plaza) ============ -->
+<div id="plaza" class="plaza" hidden>
+  <div class="pz-sky"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i></div>
+  <div class="pz-line" id="pzLine"><div class="pz-rope"></div><div class="pz-clips" id="pzClips"></div></div>
+  <div class="pz-ground"><div class="pz-floor"></div><div class="pz-fountain"><i></i><i></i><i></i></div></div>
+  <div class="pz-world" id="pzWorld"></div>
+  <header class="pz-top"><span class="pz-ico"></span><h2 class="glow">추억 광장</h2><button class="cb cb-close" id="pzClose" aria-label="close"><i></i></button></header>
+  <div class="pz-card" id="pzCard" hidden>
+    <button class="pz-photo" id="pzPhoto"><img id="pzImg" alt=""></button>
+    <div class="pz-meta"><b id="pzName"></b><small id="pzDate"></small><p id="pzText"></p></div>
+    <button class="cb cb-close pz-card-x" id="pzCardClose" aria-label="close"><i></i></button>
+  </div>
+</div>
+
+<!-- ============ Flip 3D ============ -->
+<div id="flip" class="flip" hidden>
+  <div class="flip-stage"><div class="flip-world" id="flipWorld"></div></div>
+  <div class="flip-hud"><div class="flip-title glow" id="flipTitle"></div></div>
+  <button class="flip-close cb cb-close" id="flipClose" aria-label="close"><i></i></button>
+</div>
+
+<!-- ============ Photo viewer ============ -->
+<div id="viewer" class="viewer" hidden>
+  <div class="pv-top"><span class="tb-icon ico-photo"></span><span id="pvTitle"></span><button class="cb cb-close" id="pvClose" aria-label="close"><i></i></button></div>
+  <div class="pv-canvas" id="pvCanvas"><img id="pvImgA" alt=""><img id="pvImgB" alt=""></div>
+  <div class="pv-bar">
+    <button class="pv-btn" id="pvPrev" aria-label="previous"><i class="ar-l"></i></button>
+    <button class="pv-play" id="pvPlay" aria-label="slide show"><i></i></button>
+    <button class="pv-btn" id="pvNext" aria-label="next"><i class="ar-r"></i></button>
+    <span class="pv-sep"></span>
+    <button class="pv-btn" id="pvRotate" aria-label="rotate"><i class="rot"></i></button>
+    <button class="pv-btn" id="pvProfile" aria-label="set as profile picture"><i class="usr"></i></button>
+    <button class="pv-btn" id="pvDelete" aria-label="delete"><i class="del"></i></button>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span class="toast-ring"></span><b id="toastTitle"></b></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
