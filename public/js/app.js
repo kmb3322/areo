@@ -1026,18 +1026,17 @@ $('#fpSlideBtn').addEventListener('click', () => {
   sfx.click();
   openViewer(flip.current(), true, flipList);
 });
-// Photos belong to the profile that uploaded them; only that profile may delete them.
-// (Older uploads without an owner can be deleted by any logged-in profile.)
-// Editing: the uploader only; built-in and older owner-less photos are editable by any logged-in profile.
+// Photos belong to the profile that uploaded them; only that profile may edit or delete them.
+// Built-in and older owner-less photos can be edited and deleted by any logged-in profile.
 function canEditPhoto(photo) {
   return !!photo && !!currentUser && (!photo.ownerId || photo.ownerId === currentUser.id);
 }
 function canDeletePhoto(photo) {
-  return !!photo && !photo.builtin && !!currentUser && (!photo.ownerId || photo.ownerId === currentUser.id);
+  return !!photo && !!currentUser && (!photo.ownerId || photo.ownerId === currentUser.id);
 }
 async function deletePhoto(photo) {
   if (!canDeletePhoto(photo)) { toast('내가 올린 사진만 삭제할 수 있습니다'); return false; }
-  const r = await fetch('api/photos/' + photo.id, { method: 'DELETE' }).catch(() => null);
+  const r = await fetch('api/photos/' + encodeURIComponent(photo.id), { method: 'DELETE' }).catch(() => null);
   if (!r?.ok) {
     const data = await r?.json().catch(() => null);
     toast(data?.error || '삭제 실패');

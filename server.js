@@ -74,6 +74,7 @@ function seedMusic() {
 
 function builtinPhotos() {
   const dir = path.join(PUB, 'img', 'photos');
+  const deletedIds = new Set(readJSON('deleted-builtin-photos.json', []));
   let files = [];
   try { files = fs.readdirSync(dir).filter(f => IMG_EXT.has(path.extname(f).toLowerCase())).sort(); } catch {}
   return files.map((f, i) => {
@@ -84,7 +85,7 @@ function builtinPhotos() {
       caption: '',
       date: new Date(Date.UTC(2009, 9, 22 - i, 12, 30)).toISOString(), builtin: true,
     };
-  });
+  }).filter(photo => !deletedIds.has(photo.id));
 }
 
 function builtinVideos() {
@@ -530,17 +531,26 @@ async function api(req, res, p, urlObj) {
     writeJSON('photo-comments.json', map);
     return send(res, 201, entry);
   }
-  const del = p.match(/^\/api\/photos\/([a-z0-9]+)$/);
+  const del = p.match(/^\/api\/photos\/([a-zA-Z0-9_-]+)$/);
   if (del && req.method === 'DELETE') {
     const me = requireAuth(req, res, send);
     if (!me) return;
+    const id = del[1];
     const list = readJSON('photos.json', []);
-    const hit = list.find(x => x.id === del[1]);
-    if (!hit) return send(res, 404, { error: 'not found' });
-    // Only the uploading profile may delete (older uploads have no owner).
-    if (hit.ownerId && hit.ownerId !== me.id) return send(res, 403, { error: '내가 올린 사진만 삭제할 수 있습니다' });
-    try { fs.unlinkSync(path.join(ROOT, hit.src)); } catch {}
-    writeJSON('photos.json', list.filter(x => x !== hit));
+    const hit = list.find(x => x.id === id);
+    if (hit) {
+      // Only the uploading profile may delete (older uploads have no owner).
+      if (hit.ownerId && hit.ownerId !== me.id) return send(res, 403, { error: '내가 올린 사진만 삭제할 수 있습니다' });
+      try { fs.unlinkSync(path.join(ROOT, hit.src)); } catch {}
+      writeJSON('photos.json', list.filter(x => x !== hit));
+      return send(res, 200, { ok: true });
+    }
+
+    const builtin = builtinPhotos().find(x => x.id === id);
+    if (!builtin) return send(res, 404, { error: 'not found' });
+    const deletedIds = new Set(readJSON('deleted-builtin-photos.json', []));
+    deletedIds.add(id);
+    writeJSON('deleted-builtin-photos.json', [...deletedIds]);
     return send(res, 200, { ok: true });
   }
 
