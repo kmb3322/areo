@@ -533,7 +533,7 @@ const APPS = {
   music: () => { openWin('music'); musicCenter.open(); },
   youtube: () => { openWin('youtube'); youtubeApp.open(); },
   guest: () => { openWin('guest'); loadGuestbook(); },
-  profile: () => { openWin('profile'); loadAdminList(); },
+  profile: () => { openWin('profile'); loadAdminList(); loadAdminVisits(); },
   backgrounds: () => openWin('backgrounds'),
   plaza: () => openPlaza(),
   flip: () => openFlip(0),
@@ -1268,6 +1268,232 @@ $('#profileAdminPanel').addEventListener('click', async e => {
   finally { btn.disabled = false; }
 });
 
+/* ---------- admin: visitor analytics (GET api/admin/visits?days=7) ---------- */
+const adminVisits = { data: null, filter: 'all', seq: 0 };
+const KST = 'Asia/Seoul';
+const avxNum = n => (Number(n) || 0).toLocaleString('ko-KR');
+const kstParts = d => Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+  timeZone: KST, hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+}).formatToParts(d).map(p => [p.type, p.value]));
+const kstHM = ts => {
+  const d = new Date(typeof ts === 'string' && /^\d+$/.test(ts) ? Number(ts) : ts);
+  if (isNaN(d)) return '--:--';
+  const p = kstParts(d);
+  return `${p.hour === '24' ? '00' : p.hour}:${p.minute}`;
+};
+const kstDayStr = ts => {
+  const d = new Date(typeof ts === 'string' && /^\d+$/.test(ts) ? Number(ts) : ts);
+  if (isNaN(d)) return '';
+  const p = kstParts(d);
+  return `${p.month}/${p.day}`;
+};
+const AVX_BOT_REASONS = {
+  'bot-ua': '봇 UA', 'no-ua': 'UA 없음', 'empty-ua': 'UA 없음', 'headless': '헤드리스 브라우저',
+  'scanner': '취약점 스캐너', 'probe': '취약점 탐색', 'blocked-ip': '차단 IP', 'blocked-path': '차단 경로',
+  'rate': '과다 요청', 'rate-limit': '과다 요청', 'datacenter': '데이터센터 IP', 'prefetch': '프리페치',
+};
+const avxReason = r => AVX_BOT_REASONS[r] || r || '봇';
+const avxHost = ref => {
+  if (!ref) return '';
+  try { return new URL(ref).hostname.replace(/^www\./, ''); } catch { return String(ref); }
+};
+
+function setVisitsState(kind, msg) {
+  const st = $('#avxState');
+  st.hidden = kind === 'ready';
+  st.dataset.kind = kind;
+  st.innerHTML = kind === 'loading'
+    ? `<span class="avx-prog" aria-hidden="true"><i></i></span><span class="avx-state-msg">${esc(msg || '방문 기록을 불러오는 중…')}</span>`
+    : kind === 'error'
+      ? `<span class="avx-state-ico err" aria-hidden="true">!</span><span class="avx-state-msg">${esc(msg || '방문 기록을 불러오지 못했습니다')}</span><button type="button" class="w7-btn avx-retry" data-avx-retry>다시 시도</button>`
+      : `<span class="avx-state-ico info" aria-hidden="true">i</span><span class="avx-state-msg">${esc(msg || '아직 수집된 방문 기록이 없습니다')}</span>`;
+}
+
+async function loadAdminVisits() {
+  if (!isAdminUser()) return;
+  const seq = ++adminVisits.seq;
+  const btn = $('#btnRefreshVisits');
+  btn.disabled = true;
+  $('#adminVisitsSec').classList.add('is-loading');
+  // keep showing stale data during a refresh; only show the loader on first load / after errors
+  if (!adminVisits.data) { $('#avxBody').hidden = true; setVisitsState('loading'); }
+  try {
+    const r = await fetch('api/admin/visits?days=7', { cache: 'no-store' });
+    if (seq !== adminVisits.seq) return;
+    if (!r.ok) {
+      const err = (await r.json().catch(() => null))?.error;
+      throw new Error(err || (r.status === 403 ? '관리자 권한이 필요합니다' : `불러오기 실패 (${r.status})`));
+    }
+    const data = await r.json();
+    if (seq !== adminVisits.seq) return;
+    adminVisits.data = data || {};
+    renderAdminVisits();
+  } catch (e) {
+    if (seq !== adminVisits.seq) return;
+    adminVisits.data = null;
+    $('#avxBody').hidden = true;
+    setVisitsState('error', e?.message && !/fetch|network|JSON/i.test(e.message) ? e.message : '');
+  } finally {
+    if (seq === adminVisits.seq) {
+      btn.disabled = false;
+      $('#adminVisitsSec').classList.remove('is-loading');
+    }
+  }
+}
+
+function clearAdminVisits() {
+  adminVisits.seq++;
+  adminVisits.data = null;
+  $('#avxBody').hidden = true;
+  $('#avxRecent').innerHTML = '';
+  $('#btnRefreshVisits').disabled = false;
+  $('#adminVisitsSec').classList.remove('is-loading');
+  setVisitsState('loading');
+}
+
+function renderAdminVisits() {
+  const d = adminVisits.data || {};
+  const t = d.today || {};
+  const daily = Array.isArray(d.daily) ? d.daily : [];
+  const hourly = Array.isArray(d.hourly) ? d.hourly : [];
+  const recent = Array.isArray(d.recent) ? d.recent : [];
+  const dev = d.devices || {};
+
+  const hasAny = recent.length || daily.some(x => x.human || x.bot || x.blocked) ||
+    hourly.some(x => x.human || x.bot) || t.humanVisits || t.botHits || t.blockedHits || t.counterTotal;
+  if (!hasAny) { $('#avxBody').hidden = true; setVisitsState('empty'); return; }
+  setVisitsState('ready');
+  $('#avxBody').hidden = false;
+
+  if (t.day) $('#avxSub').textContent = `KST ${String(t.day).slice(5).replace('-', '/')} 기준 · 최근 7일`;
+
+  // KPI tiles
+  $('#avxHuman').textContent = avxNum(t.humanVisits);
+  $('#avxHumanSub').textContent = `고유 IP ${avxNum(t.uniqueHumanIps)}`;
+  $('#avxBot').textContent = avxNum(t.botHits);
+  $('#avxBotSub').textContent = `403 차단 ${avxNum(t.blockedHits)}`;
+  $('#avxCounter').textContent = avxNum(t.counterToday);
+  $('#avxCounterSub').textContent = `TOTAL ${avxNum(t.counterTotal)}`;
+  const desk = Number(dev.desktop) || 0, mob = Number(dev.mobile) || 0, people = desk + mob;
+  const deskPct = people ? Math.round(desk / people * 100) : 0;
+  const bar = $('#avxDevBar');
+  bar.classList.toggle('empty', !people);
+  bar.querySelector('.d').style.width = people ? `${deskPct}%` : '0';
+  bar.querySelector('.m').style.width = people ? `${100 - deskPct}%` : '0';
+  bar.parentElement.title = people ? `데스크톱 ${deskPct}% · 모바일 ${100 - deskPct}%${dev.bot ? ` · 봇 ${avxNum(dev.bot)}` : ''}` : '';
+  $('#avxDevSub').textContent = `데스크톱 ${avxNum(desk)} · 모바일 ${avxNum(mob)}`;
+
+  // 24h chart (stacked: human on the baseline, bot above)
+  const hours = Array.from({ length: 24 }, (_, h) => {
+    const x = hourly.find(v => Number(v.hour) === h) || {};
+    return { h, human: Number(x.human) || 0, bot: Number(x.bot) || 0 };
+  });
+  const peak = Math.max(1, ...hours.map(x => x.human + x.bot));
+  const nowH = Number(kstParts(new Date()).hour) % 24;
+  const isToday = !t.day || t.day === new Intl.DateTimeFormat('en-CA', { timeZone: KST }).format(new Date());
+  $('#avxChart').innerHTML = hours.map(x => {
+    const tot = x.human + x.bot;
+    const hp = x.human / peak * 100, bp = x.bot / peak * 100;
+    const tip = `${String(x.h).padStart(2, '0')}:00–${String(x.h).padStart(2, '0')}:59 · 사람 ${x.human} · 봇 ${x.bot}`;
+    return `<div class="avx-col${isToday && x.h === nowH ? ' now' : ''}${isToday && x.h > nowH ? ' future' : ''}" title="${esc(tip)}">
+      <div class="avx-stack" style="height:${tot ? Math.max(hp + bp, 4) : 0}%">
+        ${x.bot ? `<i class="b" style="flex:${x.bot}"></i>` : ''}${x.human ? `<i class="h" style="flex:${x.human}"></i>` : ''}
+      </div></div>`;
+  }).join('');
+  const peakHour = hours.reduce((a, b) => (b.human + b.bot > a.human + a.bot ? b : a));
+  $('#avxPeak').textContent = peakHour.human + peakHour.bot ? `최대 ${peak} (${peakHour.h}시)` : '';
+  $('#avxChart').setAttribute('aria-label', `오늘 시간대별 방문 수, 최대 ${peak}회 (${peakHour.h}시)`);
+
+  // 7-day strip
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const weekMax = Math.max(1, ...daily.map(x => Number(x.human) || 0));
+  let wkHuman = 0, wkBot = 0;
+  $('#avxWeek').innerHTML = daily.slice(-7).map((x, i, arr) => {
+    const [y, m, dd] = String(x.day || '').split('-').map(Number);
+    const wd = y ? WD[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()] : '';
+    const human = Number(x.human) || 0, bot = Number(x.bot) || 0;
+    wkHuman += human; wkBot += bot;
+    const last = i === arr.length - 1;
+    return `<div class="avx-day${last ? ' today' : ''}${wd === '일' ? ' sun' : wd === '토' ? ' sat' : ''}" title="${esc(`${x.day} · 사람 ${human} · 봇/차단 ${bot} (403 차단 ${Number(x.blocked) || 0})`)}">
+      <span class="avx-day-lbl">${last ? '오늘' : esc(wd)}<small>${m ? `${m}/${dd}` : ''}</small></span>
+      <b>${avxNum(human)}</b>
+      <span class="avx-day-meter"><i style="width:${human / weekMax * 100}%"></i></span>
+      <small class="avx-day-bot">봇 ${avxNum(bot)}</small>
+    </div>`;
+  }).join('') || '<p class="avx-none">7일 데이터 없음</p>';
+  $('#avxWeekTotal').textContent = daily.length ? `사람 ${avxNum(wkHuman)} · 봇/차단 ${avxNum(wkBot)}` : '';
+
+  // referer chips
+  const refs = Array.isArray(d.topReferers) ? d.topReferers.slice(0, 8) : [];
+  $('#avxRefs').innerHTML = refs.length
+    ? refs.map(r => `<span class="avx-chip" title="${esc(r.name)} · ${avxNum(r.count)}회"><span class="avx-chip-name">${esc(r.name)}</span><b>${avxNum(r.count)}</b></span>`).join('')
+    : '<span class="avx-none">기록 없음</span>';
+
+  renderAdminVisitsRecent();
+}
+
+function renderAdminVisitsRecent() {
+  const list = $('#avxRecent');
+  const recent = Array.isArray(adminVisits.data?.recent) ? adminVisits.data.recent : [];
+  const f = adminVisits.filter;
+  const tsOf = v => new Date(typeof v.ts === 'string' && /^\d+$/.test(v.ts) ? Number(v.ts) : v.ts).getTime() || 0;
+  const rows = recent.filter(v => f === 'all' || (f === 'human' ? !v.bot && !v.blocked : v.bot || v.blocked))
+    .sort((a, b) => tsOf(b) - tsOf(a));
+  const today = kstDayStr(Date.now());
+  if (!rows.length) {
+    list.innerHTML = `<li class="avx-row-empty">${recent.length ? '조건에 맞는 방문 기록이 없습니다' : '아직 수집된 방문 기록이 없습니다'}</li>`;
+    return;
+  }
+  list.innerHTML = rows.map(v => {
+    const kind = v.blocked ? 'blocked' : v.bot ? 'bot' : 'human';
+    const badge = { blocked: '차단', bot: '봇', human: '사람' }[kind];
+    const day = kstDayStr(v.ts);
+    const client = [v.browser, v.os].filter(Boolean).join(' · ') || (v.device === 'bot' ? '알 수 없는 봇' : '알 수 없음');
+    const uname = v.user && typeof v.user === 'object' ? v.user.name : v.user;
+    const devIco = v.device === 'mobile' ? 'mob' : v.device === 'bot' || kind !== 'human' ? 'bot' : 'desk';
+    const detail = kind === 'human'
+      ? (v.referer ? `↳ ${avxHost(v.referer)}` : '직접 접속')
+      : avxReason(v.botReason);
+    const tip = [
+      v.ua ? `UA: ${v.ua}` : 'UA: (없음)',
+      v.referer ? `Referer: ${v.referer}` : '',
+      v.host ? `Host: ${v.host}` : '',
+      v.botReason ? `사유: ${v.botReason}` : '',
+      v.counted ? '카운터 반영됨' : '카운터 미반영',
+    ].filter(Boolean).join('\n');
+    return `<li class="avx-row k-${kind}" title="${esc(tip)}">
+      <time class="avx-time">${day && day !== today ? `<small>${esc(day)}</small>` : ''}${esc(kstHM(v.ts))}</time>
+      <span class="avx-badge k-${kind}">${badge}</span>
+      <span class="avx-main">
+        <span class="avx-line1"><code class="avx-ip">${esc(v.ip || '-')}</code><span class="avx-dev ${devIco}" aria-hidden="true"></span><span class="avx-client">${esc(client)}</span></span>
+        <span class="avx-line2">${esc(detail)}${v.host ? ` <span class="avx-host">· ${esc(v.host)}</span>` : ''}</span>
+      </span>
+      ${uname ? `<span class="avx-user" title="로그인: ${esc(uname)}">${esc(uname)}</span>` : ''}
+      ${v.counted ? '<span class="avx-counted" title="카운터 반영">✓</span>' : ''}
+    </li>`;
+  }).join('');
+}
+
+$('#btnRefreshVisits').addEventListener('click', () => { sfx.click(); loadAdminVisits(); });
+$('#avxState').addEventListener('click', e => {
+  if (!e.target.closest('[data-avx-retry]')) return;
+  sfx.click();
+  loadAdminVisits();
+});
+$('#avxFilter').addEventListener('click', e => {
+  const pill = e.target.closest('[data-avx-filter]');
+  if (!pill || pill.classList.contains('on')) return;
+  sfx.click();
+  adminVisits.filter = pill.dataset.avxFilter;
+  $('#avxFilter').querySelectorAll('[data-avx-filter]').forEach(p => {
+    const on = p === pill;
+    p.classList.toggle('on', on);
+    p.setAttribute('aria-selected', String(on));
+  });
+  renderAdminVisitsRecent();
+  $('#avxRecent').scrollTop = 0;
+});
+
 // Small × button shown to admins on posts (guestbook, photo comments; PictoChat has its own).
 function adminDeleteButton(kind, ...ids) {
   if (!isAdminUser()) return '';
@@ -1316,7 +1542,11 @@ function setCurrentUser(user) {
     $('#profileUserName').textContent = currentUser.name || '';
     $('#profileAdminPanel').hidden = !currentUser.admin;
     syncMiiMaker(currentUser);
-    if (currentUser.admin) loadAdminList();
+    if (currentUser.admin) {
+      loadAdminList();
+      // fetch analytics on admin login / account switch; profile edits reuse the cached data
+      if (!prev?.admin || prev.id !== currentUser.id || !adminVisits.data) loadAdminVisits();
+    } else clearAdminVisits();
     $('#profileColorDot').style.background = col;
     $('#profileUserBio').textContent = currentUser.bio || '상태 메시지가 없습니다';
     $('#editName').value = currentUser.name || '';
@@ -1338,6 +1568,7 @@ function setCurrentUser(user) {
     $('#profileAdminPanel').hidden = true;
     $('#adminList').innerHTML = '';
     $('#adminPending').innerHTML = '';
+    clearAdminVisits();
   }
 
   if (currentPhoto) {

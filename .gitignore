@@ -4,6 +4,7 @@ node_modules/
 # private runtime data (accounts, sessions, chat, browser profiles)
 data/accounts.json
 data/sessions.json
+data/visit-log.jsonl
 data/pictochat.json
 data/pictochat-read.json
 data/pictochat-secret.key

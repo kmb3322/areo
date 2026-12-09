@@ -802,27 +802,12 @@ async function api(req, res, p, urlObj) {
     return send(res, 200, { online });
   }
 
-  // Visitor counter, Cyworld style: TODAY = distinct visitors since midnight (Korea time),
-  // TOTAL grows by one per visitor per day. A visitor is a random id kept in a cookie, so
-  // reloads, new tabs and repeat visits the same day are not counted again.
   if (p === '/api/visit' && req.method === 'POST') {
-    const v = readJSON('visits.json', { total: 0, today: 0, day: '' });
-    const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-    if (v.day !== day) { v.day = day; v.today = 0; v.seen = []; }
-    if (!Array.isArray(v.seen)) v.seen = [];
-    let vid = /(?:^|;\s*)aero_vid=([a-f0-9]{32})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
-    if (!vid) {
-      vid = crypto.randomBytes(16).toString('hex');
-      const secure = (req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
-      res.setHeader('Set-Cookie', `aero_vid=${vid}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}`);
-    }
-    const key = crypto.createHash('sha256').update(vid).digest('hex').slice(0, 16);
-    if (!v.seen.includes(key)) {
-      if (v.seen.length < 20000) v.seen.push(key);
-      v.today++; v.total++;
-      writeJSON('visits.json', v);
-    }
-    return send(res, 200, { total: v.total, today: v.today, day: v.day });
+    return recordVisit(req, res);
+  }
+  if (p === '/api/admin/visits' && req.method === 'GET') {
+    if (!requireAdmin(req, res)) return;
+    return send(res, 200, visitStats(urlObj.searchParams.get('days')));
   }
   return send(res, 404, { error: 'unknown api' });
 }
@@ -889,30 +874,301 @@ const AI_BOTS = [
   'Omgilibot', 'Omgili', 'YouBot', 'AI2Bot', 'Ai2Bot-Dolma', 'DuckAssistBot', 'MistralAI-User',
   'PetalBot', 'Timpibot', 'VelenPublicWebCrawler', 'Webzio-Extended', 'Kangaroo Bot', 'img2dataset',
   'Scrapy', 'TikTokSpider', 'PanguBot', 'SemrushBot-OCOB', 'Brightbot', 'QualifiedBot', 'iaskspider',
+  'MistralAI-Bot', 'GrokBot', 'Grok-User', 'DeepSeekBot', 'PhindBot', 'KagiBot', 'Firecrawl', 'Crawl4AI',
 ];
 const AI_BOT_RE = new RegExp(AI_BOTS.map(b => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+const SCANNER_UA_RE = /\b(?:zgrab2?|CensysInspect|Shodan|Nuclei|Nikto|Masscan|sqlmap|Nmap)\b/i;
+const BOT_UA_RE = new RegExp([
+  'Googlebot|Google-InspectionTool|AdsBot-Google|Mediapartners-Google|Bingbot|BingPreview|msnbot',
+  String.raw`Yandex|Baiduspider|DuckDuckBot|Yeti|\b(?:Naver(?:Bot)?|Daum(?:oa|Bot)?)\b|Applebot|Slurp|Sogou|Exabot|SeznamBot|archive\.org_bot|ia_archiver`,
+  'AhrefsBot|SemrushBot|MJ12bot|DotBot|BLEXBot|Screaming[ -]?Frog|DataForSeoBot|SerpstatBot',
+  'HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|Cypress|Chrome-Lighthouse|HtmlUnit',
+  String.raw`\b(?:curl|wget|Java|Line)/|python-requests|python-urllib|Go-http-client|axios|aiohttp|okhttp|libwww-perl|node-fetch|undici|PostmanRuntime|^node$`,
+  SCANNER_UA_RE.source,
+  'Expander|Netcraft|Dataprovider|UptimeRobot|Pingdom|StatusCake|Site24x7|Better Uptime|Checkly',
+  'facebookexternalhit|Twitterbot|Discordbot|Slackbot|TelegramBot|WhatsApp|LinkedInBot|KakaoTalk-Scrap',
+  'SkypeUriPreview|Pinterestbot|redditbot|Quora Link Preview|Iframely|Embedly|MicrosoftPreview',
+  String.raw`\b(?:bot|crawler|spider|scraper|headless)\b`,
+].join('|'), 'i');
 const ROBOTS_TXT = AI_BOTS.map(b => `User-agent: ${b}\nDisallow: /\n`).join('\n')
   // Search engines may fetch pages only to read the noindex header; nothing gets listed.
   + '\nUser-agent: *\nAllow: /\n';
 
+const VISIT_LOG = path.join(DATA, 'visit-log.jsonl');
+const KST_OFFSET = 9 * 3600_000;
+const COOKIELESS_WINDOW = 10 * 60_000;
+const VISITOR_DOMAIN = 'withoutuitsawasteoftime.com';
+const cookielessVisits = new Map();
+const blockedVisitIps = new Set();
+let blockedVisitMinute = -1;
+let visitLogWrites = 0;
+
+const VISIT_BROWSERS = [
+  ['Samsung', /SamsungBrowser/i],
+  ['Whale', /Whale\//i],
+  ['Edge', /Edg(?:e|A|iOS)?\//i],
+  ['Opera', /(?:OPR|OPiOS|Opera)\//i],
+  ['Firefox', /(?:Firefox|FxiOS)\//i],
+  ['Chrome', /(?:Chrome|Chromium|CriOS)\//i],
+  ['Safari', /Safari\//i],
+];
+const VISIT_SYSTEMS = [
+  ['Windows', /Windows/i],
+  ['iOS', /iPhone|iPad|iPod/i],
+  ['Android', /Android/i],
+  ['macOS', /Macintosh|Mac OS X/i],
+  ['Linux', /Linux/i],
+];
+
+setInterval(() => {
+  const cutoff = Date.now() - COOKIELESS_WINDOW;
+  for (const [ip, hits] of cookielessVisits) {
+    if (hits.at(-1) <= cutoff) cookielessVisits.delete(ip);
+  }
+}, COOKIELESS_WINDOW).unref();
+
+function clientIp(req) {
+  const forwarded = (req.headers['x-forwarded-for'] || '').split(',', 1)[0].trim().replace(/^::ffff:/i, '');
+  if (net.isIP(forwarded)) return forwarded;
+  return (req.socket.remoteAddress || '').replace(/^::ffff:/i, '');
+}
+
+function visitId(req) {
+  return /(?:^|;\s*)aero_vid=([a-f0-9]{32})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+}
+
+function botVisitor(botReason) {
+  return { bot: true, botReason, browser: 'Bot', os: 'Bot', device: 'bot' };
+}
+
+function isCookielessBurst(ip) {
+  const ts = Date.now();
+  const hits = (cookielessVisits.get(ip) || []).filter(hit => ts - hit < COOKIELESS_WINDOW);
+  hits.push(ts);
+  cookielessVisits.set(ip, hits.slice(-3));
+  return hits.length >= 3;
+}
+
+// Called for POST /api/visit after the path has been normalized by the HTTP handler.
+function classifyVisitor(req, hasCookie, ip) {
+  const ua = (req.headers['user-agent'] || '').trim();
+  const burst = !hasCookie && isCookielessBurst(ip);
+  if (!ua) return botVisitor('no-ua');
+  if (AI_BOT_RE.test(ua)) return botVisitor('ai-bot');
+  if (BOT_UA_RE.test(ua)) return botVisitor('bot-ua');
+  if (/HeadlessChrome/i.test(req.headers['sec-ch-ua'] || '')) return botVisitor('headless');
+  if (!req.headers['accept-language']?.trim()) return botVisitor('no-lang');
+  if (req.headers['sec-fetch-site']?.toLowerCase() === 'cross-site') return botVisitor('cross-site');
+  if (burst) return botVisitor('cookieless-burst');
+
+  const browser = VISIT_BROWSERS.find(([, pattern]) => pattern.test(ua))?.[0] || 'Other';
+  const os = VISIT_SYSTEMS.find(([, pattern]) => pattern.test(ua))?.[0] || 'Other';
+  const device = os === 'iOS' || os === 'Android' || /Mobile|Tablet/i.test(ua) ? 'mobile' : 'desktop';
+  return { bot: false, botReason: null, browser, os, device };
+}
+
+function sanitizedReferer(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' || url.protocol === 'http:') return (url.origin + url.pathname).slice(0, 200);
+  } catch {}
+  return '';
+}
+
+function logVisit(req, { ts, ip, visitor, isNew, counted, blocked }) {
+  try {
+    const kst = new Date(ts + KST_OFFSET);
+    const entry = {
+      ts, day: kst.toISOString().slice(0, 10), hour: kst.getUTCHours(), ip,
+      ua: (req.headers['user-agent'] || '').slice(0, 240),
+      ...visitor,
+      referer: sanitizedReferer(req.headers.referer),
+      host: (req.headers.host || '').slice(0, 255),
+      user: getSessionUser(req)?.name || null,
+      isNew, counted, blocked,
+    };
+    fs.appendFileSync(VISIT_LOG, JSON.stringify(entry) + '\n', { mode: 0o600 });
+
+    if (visitLogWrites++ % 50 !== 0) return;
+    const log = fs.readFileSync(VISIT_LOG);
+    const lines = log.toString('utf8').trimEnd().split('\n');
+    if (log.length > 2 * 1024 * 1024 || lines.length > 5000) {
+      const tmp = `${VISIT_LOG}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, lines.slice(-3000).join('\n') + '\n', { mode: 0o600 });
+      fs.renameSync(tmp, VISIT_LOG);
+    }
+  } catch (error) {
+    console.error('Visit log write failed', error);
+  }
+}
+
+function logBlockedVisit(req, reason) {
+  const ts = Date.now();
+  const minute = Math.floor(ts / 60_000);
+  if (minute !== blockedVisitMinute) {
+    blockedVisitMinute = minute;
+    blockedVisitIps.clear();
+  }
+  const ip = clientIp(req);
+  if (blockedVisitIps.has(ip) || blockedVisitIps.size >= 300) return;
+  blockedVisitIps.add(ip);
+  logVisit(req, { ts, ip, visitor: botVisitor(reason), isNew: !visitId(req), counted: false, blocked: true });
+}
+
+function visitCounter(day) {
+  const v = readJSON('visits.json', { total: 0, today: 0, day: '' });
+  if (v.day !== day) {
+    v.day = day;
+    v.today = 0;
+    v.seen = [];
+    v.seenIpUa = [];
+  }
+  if (!Array.isArray(v.seen)) v.seen = [];
+  if (!Array.isArray(v.seenIpUa)) v.seenIpUa = [];
+  return v;
+}
+
+function visitHash(value) {
+  return crypto.createHash('sha256').update(value).digest('hex').slice(0, 16);
+}
+
+function setVisitCookie(req, res, vid) {
+  const host = (req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  const domain = host === VISITOR_DOMAIN || host.endsWith('.' + VISITOR_DOMAIN) ? '; Domain=' + VISITOR_DOMAIN : '';
+  const secure = (req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `aero_vid=${vid}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}${domain}`);
+}
+
+function recordVisit(req, res) {
+  const ts = Date.now();
+  const day = new Date(ts + KST_OFFSET).toISOString().slice(0, 10);
+  const v = visitCounter(day);
+  const ip = clientIp(req);
+  let vid = visitId(req);
+  const isNew = !vid;
+  const visitor = classifyVisitor(req, !isNew, ip);
+  let counted = false;
+
+  if (!visitor.bot) {
+    if (isNew) vid = crypto.randomBytes(16).toString('hex');
+    const cookieKey = visitHash(vid);
+    const ipUaKey = visitHash(ip + '|' + (req.headers['user-agent'] || ''));
+    const seenCookie = v.seen.includes(cookieKey);
+    const seenIpUa = v.seenIpUa.includes(ipUaKey);
+    counted = !seenCookie && !seenIpUa;
+    if (counted) {
+      v.today++;
+      v.total++;
+    }
+    // Remember both identities even when one of them already prevented a count.
+    if (!seenCookie) v.seen.push(cookieKey);
+    if (!seenIpUa) v.seenIpUa.push(ipUaKey);
+    if (!seenCookie || !seenIpUa) writeJSON('visits.json', v);
+    if (isNew) setVisitCookie(req, res, vid);
+  }
+
+  logVisit(req, { ts, ip, visitor, isNew, counted, blocked: false });
+  return send(res, 200, { total: v.total, today: v.today, day: v.day });
+}
+
+function readVisitLog() {
+  let log;
+  try {
+    log = fs.readFileSync(VISIT_LOG, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const entries = [];
+  for (const line of log.trim().split('\n')) {
+    if (!line) continue;
+    try {
+      const entry = JSON.parse(line);
+      if (Number.isFinite(entry?.ts) && typeof entry.day === 'string' && typeof entry.bot === 'boolean'
+          && Number.isInteger(entry.hour) && entry.hour >= 0 && entry.hour < 24) entries.push(entry);
+    } catch {} // A partial line should not hide the rest of the log.
+  }
+  return entries;
+}
+
+function topVisitCounts(counts, field) {
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([key, count]) => ({ [field]: key, count }));
+}
+
+function visitStats(daysParam) {
+  const requestedDays = Number(daysParam?.trim() || 7);
+  const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(30, Math.trunc(requestedDays))) : 7;
+  const kst = Date.now() + KST_OFFSET;
+  const daily = Array.from({ length: days }, (_, index) => ({
+    day: new Date(kst - (days - index - 1) * 86_400_000).toISOString().slice(0, 10), human: 0, bot: 0, blocked: 0,
+  }));
+  const today = daily.at(-1);
+  const v = visitCounter(today.day);
+  const byDay = new Map(daily.map(entry => [entry.day, entry]));
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({ hour, human: 0, bot: 0 }));
+  const devices = { desktop: 0, mobile: 0, bot: 0 };
+  const humanIps = new Set();
+  const referers = new Map();
+  const bots = new Map();
+  const entries = readVisitLog();
+
+  for (const entry of entries) {
+    const day = byDay.get(entry.day);
+    if (!day) continue;
+    if (entry.bot) {
+      day.bot++;
+      if (entry.blocked) day.blocked++;
+      devices.bot++;
+      bots.set(entry.botReason, (bots.get(entry.botReason) || 0) + 1);
+      if (day === today) hourly[entry.hour].bot++;
+    } else {
+      day.human++;
+      if (entry.device === 'desktop' || entry.device === 'mobile') devices[entry.device]++;
+      const referer = entry.referer || '직접 접속';
+      referers.set(referer, (referers.get(referer) || 0) + 1);
+      if (day === today) {
+        hourly[entry.hour].human++;
+        if (entry.ip) humanIps.add(entry.ip);
+      }
+    }
+  }
+
+  return {
+    today: {
+      day: today.day, counterToday: v.today, counterTotal: v.total, humanVisits: today.human,
+      uniqueHumanIps: humanIps.size, botHits: today.bot, blockedHits: today.blocked,
+    },
+    daily,
+    hourly,
+    devices,
+    topReferers: topVisitCounts(referers, 'name'),
+    topBots: topVisitCounts(bots, 'reason'),
+    recent: entries.reverse().sort((a, b) => b.ts - a.ts).slice(0, 80),
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai');
   try {
+    const ua = req.headers['user-agent'] || '';
+    if (SCANNER_UA_RE.test(ua)) {
+      logBlockedVisit(req, 'scanner');
+      return send(res, 403, 'Forbidden', 'text/plain; charset=utf-8');
+    }
     const url = new URL(req.url, 'http://x');
     let p = decodeURIComponent(url.pathname);
     // Strip /absproxy/<port> or /proxy/<port> prefix if present.
     const m = p.match(/^\/(?:abs)?proxy\/\d+(\/.*)?$/);
-    if (m) {
-      if (!m[1]) { res.writeHead(301, { Location: url.pathname + '/' + url.search }); return res.end(); }
-      p = m[1];
+    if (m?.[1]) p = m[1];
+    if (p !== '/robots.txt' && AI_BOT_RE.test(ua)) {
+      logBlockedVisit(req, 'ai-bot');
+      return send(res, 403, 'AI crawlers are not allowed on this site.', 'text/plain; charset=utf-8');
     }
+    if (m && !m[1]) { res.writeHead(301, { Location: url.pathname + '/' + url.search }); return res.end(); }
     if (p === '/robots.txt') {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
       return res.end(ROBOTS_TXT);
-    }
-    if (AI_BOT_RE.test(req.headers['user-agent'] || '')) {
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('AI crawlers are not allowed on this site.');
     }
     // Internet Explorer (remote Chromium on this server) needs an approved profile.
     if (p === '/api/browser' || p.startsWith('/api/browser/')) {
