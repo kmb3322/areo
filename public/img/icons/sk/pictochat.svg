@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="bub" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".55" stop-color="#eef8ff"/>
+      <stop offset="1" stop-color="#bfe3fb"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7aa8"/>
+      <stop offset=".2" stop-color="#ffb347"/>
+      <stop offset=".4" stop-color="#ffe45c"/>
+      <stop offset=".6" stop-color="#6fdc7a"/>
+      <stop offset=".8" stop-color="#4fb4ff"/>
+      <stop offset="1" stop-color="#9b7bff"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fd3ff"/>
+      <stop offset="1" stop-color="#2f8fe0"/>
+    </linearGradient>
+  </defs>
+  <!-- shadow -->
+  <path d="M10 9h44a6 6 0 0 1 6 6v25a6 6 0 0 1-6 6H30l-12 10 2-10h-10a6 6 0 0 1-6-6V15a6 6 0 0 1 6-6z" transform="translate(0 2)" fill="#0b3a6a" opacity=".28"/>
+  <!-- bubble -->
+  <path d="M10 8h44a6 6 0 0 1 6 6v25a6 6 0 0 1-6 6H30l-12 10 2-10h-10a6 6 0 0 1-6-6V14a6 6 0 0 1 6-6z" fill="url(#bub)" stroke="url(#rim)" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- ruled lines -->
+  <g stroke="#a9d4f2" stroke-width="1" opacity=".85">
+    <line x1="10" y1="22" x2="54" y2="22"/>
+    <line x1="10" y1="30" x2="54" y2="30"/>
+    <line x1="10" y1="38" x2="54" y2="38"/>
+  </g>
+  <!-- pixel scribble -->
+  <g fill="url(#sky)" shape-rendering="crispEdges">
+    <rect x="12" y="25" width="3" height="3"/><rect x="15" y="23" width="3" height="3"/><rect x="18" y="25" width="3" height="3"/>
+    <rect x="21" y="27" width="3" height="3"/><rect x="24" y="25" width="3" height="3"/><rect x="27" y="23" width="3" height="3"/>
+    <rect x="30" y="25" width="3" height="3"/>
+    <rect x="13" y="33" width="3" height="3"/><rect x="16" y="33" width="3" height="3"/><rect x="19" y="33" width="3" height="3"/>
+  </g>
+  <!-- gloss -->
+  <path d="M11 10.5h42a4 4 0 0 1 4 4v4c-14 3-32 3-50 0v-4a4 4 0 0 1 4-4z" fill="url(#gloss)" opacity=".9"/>
+  <!-- pixel pencil -->
+  <g transform="rotate(-45 46 32)" shape-rendering="crispEdges">
+    <rect x="36" y="28" width="4" height="8" fill="#ff8fb3"/>
+    <rect x="36" y="28" width="4" height="2" fill="#ffc2d6"/>
+    <rect x="40" y="28" width="2" height="8" fill="#c7ccd4"/>
+    <rect x="42" y="28" width="14" height="8" fill="#ffd23f"/>
+    <rect x="42" y="28" width="14" height="2" fill="#fff0a8"/>
+    <rect x="42" y="34" width="14" height="2" fill="#e0a800"/>
+    <rect x="56" y="29" width="3" height="6" fill="#f3d6ad"/>
+    <rect x="59" y="30" width="2" height="4" fill="#f3d6ad"/>
+    <rect x="61" y="31" width="2" height="2" fill="#2a3440"/>
+    <rect x="35" y="28" width="28" height="8" fill="none" stroke="#2a3440" stroke-width="1" opacity=".55"/>
+  </g>
+</svg>

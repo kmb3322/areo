@@ -1,6 +1,12 @@
 import { createFlip } from './flip3d.js';
 import { createAssistant } from './assistant.js';
-import { createPlaza } from './plaza.js';
+import { createPlaza, avatarSVG, defaultMii, MII_PALETTES, MII_LIMITS } from './plaza.js';
+import { createMusicCenter } from './music.js';
+import { createYouTubeApp } from './youtube-app.js';
+import { createWMP } from './wmp.js';
+import { createIE6 } from './ie6.js';
+import { createPictoChat, pictoRoomTokensHeader } from './pictochat.js';
+import { sfx } from './sfx.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -10,18 +16,52 @@ const store = {
   get: (k, d) => { try { const v = localStorage.getItem('aero.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem('aero.' + k, JSON.stringify(v)); } catch {} },
 };
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PICTO_NAME_KEY = 'aero.pcName';
+// Nintendo DS firmware favorite colors and the same name hash as PictoChat.
+const DS_COLORS = [
+  '#63849c', '#bd4a00', '#ff0018', '#ff8cff', '#ff9400', '#f7e700', '#adff00', '#00ff00',
+  '#00a539', '#4ade8c', '#31bdf7', '#005af7', '#000094', '#8c00d6', '#d600ef', '#ff0094',
+];
+function pictoColor(name) {
+  let hash = 2166136261;
+  for (let i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 16777619);
+  return DS_COLORS[(hash ^ (hash >>> 16)) & 15];
+}
+const chatColor = ({ name, color }) => DS_COLORS.includes(color) ? color : pictoColor(name);
+function readPictoName() {
+  try { return localStorage.getItem(PICTO_NAME_KEY) || ''; } catch { return ''; }
+}
 const isMobile = () => matchMedia('(max-width: 760px), (max-height: 520px)').matches;
 const shell = $('#shell');
 let photos = [];
 let booted = false;
-let guests = [];
+let currentUser = null;
+window.__aeroUser = null;
+const userColorHex = u => (Number.isInteger(u?.colorIndex) && u.colorIndex >= 0 && u.colorIndex < DS_COLORS.length)
+  ? DS_COLORS[u.colorIndex]
+  : (u?.name ? pictoColor(u.name) : DS_COLORS[0]);
 
 /* ============================================================ welcome */
 const welcome = $('#welcome');
 const dismissWelcome = () => { welcome.classList.add('out'); setTimeout(() => welcome.remove(), 1000); };
-setTimeout(dismissWelcome, 1600);
-welcome.addEventListener('click', dismissWelcome);
+setTimeout(dismissWelcome, 1400);
+welcome.addEventListener('click', () => { sfx.open(); dismissWelcome(); });
+
+/* ============================================================ Nintendo mood pills helper */
+function initMoodPills(container, onChange) {
+  if (!container) return;
+  const hiddenInput = container.querySelector('input[type="hidden"]');
+  container.addEventListener('click', e => {
+    const b = e.target.closest('.mpill'); if (!b) return;
+    sfx.tick();
+    $$('.mpill', container).forEach(x => x.classList.toggle('on', x === b));
+    if (hiddenInput) hiddenInput.value = b.dataset.val;
+    onChange?.(b.dataset.val);
+  });
+}
+initMoodPills($('#gbForm .mood-pills'));
+$$('#fpCommentForm .mood-pills').forEach(pills => { pills.style.display = 'none'; });
 
 /* ============================================================ wallpapers (official) */
 const WALLS = [
@@ -37,12 +77,12 @@ function setWallpaper(id) {
   };
   img.src = w.src;
   store.set('wall', w.id);
-  if (booted) speakSoon('wall');
+  if (booted) buddy.react();
   $$('.wall-opt').forEach(b => b.classList.toggle('on', b.dataset.id === w.id));
   refreshTile('backgrounds');
 }
-$('#wallGrid').innerHTML = WALLS.map(w => `<button class="wall-opt" data-id="${w.id}" style="background-image:url(${w.thumb})" aria-label="${w.id}"></button>`).join('');
-$('#wallGrid').addEventListener('click', e => { const b = e.target.closest('.wall-opt'); if (b) setWallpaper(b.dataset.id); });
+$('#wallGrid').innerHTML = WALLS.map(w => `<button class="wall-opt" data-id="${w.id}" style="background-image:url(${w.thumb})" aria-label="${w.id}"><span class="w-brk"><i></i><i></i><i></i><i></i></span></button>`).join('');
+$('#wallGrid').addEventListener('click', e => { const b = e.target.closest('.wall-opt'); if (b) { sfx.click(); setWallpaper(b.dataset.id); } });
 const currentWall = () => WALLS.find(w => w.id === store.get('wall', WALLS[0].id)) || WALLS[0];
 
 /* ============================================================ bubbles */
@@ -68,14 +108,14 @@ let bubblesOn = store.get('bubbles', true);
       b.vx *= Math.exp(-dt * 1.5); b.x += (Math.sin(b.ph * 0.9) * 10 + b.vx) * dt;
       if (b.y < -60) Object.assign(b, spawn(false));
       const g = ctx.createRadialGradient(b.x - b.r * .35, b.y - b.r * .4, b.r * .05, b.x, b.y, b.r);
-      g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(.25, 'rgba(255,255,255,.1)');
-      g.addColorStop(.8, 'rgba(170,230,255,.1)'); g.addColorStop(.96, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      g.addColorStop(0, 'rgba(255,255,255,.78)'); g.addColorStop(.25, 'rgba(255,255,255,.12)');
+      g.addColorStop(.78, 'rgba(155,235,255,.14)'); g.addColorStop(.96, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.ellipse(b.x - b.r * .38, b.y - b.r * .45, b.r * .22, b.r * .12, -0.6, 0, 6.283); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(b.x - b.r * .38, b.y - b.r * .45, b.r * .22, b.r * .12, -0.6, 0, 6.283); ctx.fill();
     }
   })(0);
   const t = $('#bubbleToggle'); t.checked = bubblesOn;
-  t.addEventListener('change', () => { bubblesOn = t.checked; store.set('bubbles', bubblesOn); });
+  t.addEventListener('change', () => { sfx.tick(); bubblesOn = t.checked; store.set('bubbles', bubblesOn); });
 })();
 
 /* ============================================================ XMB-style wave */
@@ -85,7 +125,7 @@ let waveOn = store.get('wave', true);
   let W = 0, H = 0;
   const resize = () => { const d = Math.min(1.5, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
   resize(); addEventListener('resize', resize);
-  const LINES = 26;
+  const LINES = 28;
   (function draw(t) {
     requestAnimationFrame(draw);
     ctx.clearRect(0, 0, W, H);
@@ -104,19 +144,21 @@ let waveOn = store.get('wave', true);
           + (k - .5) * H * 0.05 * Math.sin(u * 3 + time * .15);
         x === -20 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
-      const a = 0.05 + Math.sin(k * Math.PI) * 0.16;
-      ctx.strokeStyle = `rgba(${170 + k * 60 | 0}, ${225 + k * 25 | 0}, 255, ${a})`;
-      ctx.lineWidth = 1 + Math.sin(k * Math.PI) * 0.8;
+      const a = 0.055 + Math.sin(k * Math.PI) * 0.17;
+      ctx.strokeStyle = `rgba(${165 + k * 65 | 0}, ${225 + k * 28 | 0}, 255, ${a})`;
+      ctx.lineWidth = 1 + Math.sin(k * Math.PI) * 0.85;
       ctx.stroke();
     }
   })(0);
   const t = $('#waveToggle'); t.checked = waveOn;
-  t.addEventListener('change', () => { waveOn = t.checked; store.set('wave', waveOn); });
+  t.addEventListener('change', () => { sfx.tick(); waveOn = t.checked; store.set('wave', waveOn); });
 })();
 
 /* ============================================================ clock */
 (() => {
   const el = $('#mcClock');
+  const elTime = $('#mcClockTime');
+  const elDate = $('#mcClockDate');
   const tray = $('#trayClock'), H = $('#gcH'), M = $('#gcM'), S = $('#gcS');
   $('#gcTicks').innerHTML = Array.from({ length: 60 }, (_, i) => {
     const a = i * 6 * Math.PI / 180, big = i % 5 === 0, r1 = big ? 38 : 42, r2 = 45;
@@ -124,60 +166,16 @@ let waveOn = store.get('wave', true);
   }).join('');
   const tick = () => {
     const d = new Date();
-    el.textContent = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase(); el.dateTime = d.toISOString();
-    tray.textContent = d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) + '\n' + d.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\.$/, '');
+    const timeStr = d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+    const dateStr = d.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' });
+    if (elTime) elTime.textContent = timeStr;
+    if (elDate) elDate.textContent = dateStr;
+    el.dateTime = d.toISOString();
+    tray.textContent = timeStr + '\n' + d.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\.$/, '');
     const s = d.getSeconds(), mi = d.getMinutes() + s / 60, h = (d.getHours() % 12) + mi / 60;
     H.setAttribute('transform', `rotate(${h * 30} 60 60)`); M.setAttribute('transform', `rotate(${mi * 6} 60 60)`); S.setAttribute('transform', `rotate(${s * 6} 60 60)`);
   };
   tick(); setInterval(tick, 1000);
-})();
-
-/* ============================================================ BGM (generative ambient) */
-const bgm = (() => {
-  let ctx, master, timer, playing = false, beat = 0;
-  const notes = [72, 74, 76, 79, 81, 84, 86, 88], roots = [60, 57, 53, 55];
-  const hz = n => 440 * 2 ** ((n - 69) / 12);
-  function setup() {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0;
-    const delay = ctx.createDelay(); delay.delayTime.value = 0.38;
-    const fb = ctx.createGain(); fb.gain.value = 0.42;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
-    delay.connect(fb); fb.connect(lp); lp.connect(delay);
-    master.connect(ctx.destination); master.connect(delay); delay.connect(ctx.destination);
-  }
-  function bell(n, t, dur, vol) {
-    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), g2 = ctx.createGain();
-    o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = hz(n); o2.frequency.value = hz(n) * 2.005; g2.gain.value = .25;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
-    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(master); o.start(t); o2.start(t); o.stop(t + dur); o2.stop(t + dur);
-  }
-  function pad(root, t) {
-    [0, 7, 16].forEach(iv => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = hz(root + iv - 12);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.035, t + 1.5); g.gain.linearRampToValueAtTime(0, t + 4.2);
-      o.connect(g); g.connect(master); o.start(t); o.stop(t + 4.3);
-    });
-  }
-  function schedule() {
-    const t = ctx.currentTime + .05;
-    if (beat % 8 === 0) pad(roots[(beat / 8) % 4], t);
-    if (Math.random() < .72) bell(notes[Math.random() * notes.length | 0], t, 2 + Math.random() * 2, .06 + Math.random() * .07);
-    beat++;
-  }
-  return {
-    get playing() { return playing; },
-    toggle() {
-      if (!ctx) setup();
-      playing = !playing;
-      if (playing) { ctx.resume(); master.gain.cancelScheduledValues(ctx.currentTime); master.gain.linearRampToValueAtTime(.9, ctx.currentTime + 1); schedule(); timer = setInterval(schedule, 520); }
-      else { clearInterval(timer); master.gain.linearRampToValueAtTime(0, ctx.currentTime + .6); }
-      $$('.tile[data-id="music"]').forEach(t => t.classList.toggle('playing', playing));
-      $('#trayMusic').classList.toggle('on', playing);
-      buddy.react(playing ? 'music-on' : 'music-off');
-    },
-  };
 })();
 
 /* ============================================================ pivot (새로운 시작 / 바탕화면) */
@@ -187,6 +185,7 @@ function setPage(i, { instant = false } = {}) {
   i = i ? 1 : 0;
   if (i === page) return;
   const prev = page; page = i;
+  if (prev >= 0 && !instant) sfx.flip();
   pages.forEach((p, k) => {
     p.style.setProperty('--away', (k < i ? -40 : 40) + '%');
     if (instant) p.style.transition = 'none';
@@ -194,17 +193,18 @@ function setPage(i, { instant = false } = {}) {
     p.setAttribute('aria-hidden', String(k !== i));
     if (instant) { void p.offsetWidth; p.style.transition = ''; }
   });
-  // WP7 pivot: the active header always sits first, the rest wrap after it
   const heads = $('#pivotHeads'), hs = $$('.pivot-h', heads);
   hs.forEach(h => { const on = +h.dataset.page === i; h.classList.toggle('on', on); h.classList.toggle('glow', on); h.setAttribute('aria-selected', String(on)); h.style.order = on ? 0 : 1; });
   if (prev >= 0 && !instant) { heads.classList.remove('slide'); void heads.offsetWidth; heads.classList.add('slide'); }
   shell.classList.toggle('on-desk', i === 1);
+  const assistant = $('#buddy');
+  (i === 1 ? pages[1] : shell).append(assistant);
+  assistant.style.zIndex = i === 1 ? '35' : '';
   store.set('page', i);
-  if (booted && !instant) speakSoon(i === 1 ? 'desk' : 'start');
+  if (booted && !instant) buddy.react();
   syncShell();
 }
 $('#pivotHeads').addEventListener('click', e => { const h = e.target.closest('.pivot-h'); if (h) setPage(+h.dataset.page); });
-// swipe across the header bar to flip pages
 {
   const top = $('.mc-top'); let sx = null;
   top.addEventListener('pointerdown', e => { if (!e.target.closest('button')) sx = e.clientX; });
@@ -215,21 +215,26 @@ $('#pivotHeads').addEventListener('click', e => { const h = e.target.closest('.p
 let zTop = 40;
 const wins = Object.fromEntries($$('.window').map(w => [w.dataset.app, w]));
 const WIN_META = {
-  photos: { label: '사진', ico: 'ico-album', hue: '90,170,255' },
+  music: { label: '음악', ico: 'ico-music', hue: '90,185,255' },
+  youtube: { label: 'YouTube', ico: 'ico-youtube', hue: '220,70,55' },
+  wmp: { label: 'Media Player', ico: 'ico-wmp', hue: '255,150,45' },
+  ie6: { label: 'Internet Explorer', ico: 'ico-ie6', hue: '75,185,255' },
+  pictochat: { label: 'PictoChat', ico: 'ico-pictochat', hue: '120,160,210' },
+  photos: { label: '사진 폴더', ico: 'ico-album', hue: '90,170,255' },
   guest: { label: '방명록', ico: 'ico-guest', hue: '230,150,80' },
   profile: { label: '프로필', ico: 'ico-hompy', hue: '90,190,255' },
   backgrounds: { label: '배경화면', ico: 'ico-wall', hue: '220,170,90' },
 };
-const openStack = [];                      // open windows (including minimized), last = topmost
+const openStack = [];
 const minimized = new Set();
 const topWin = () => [...openStack].reverse().find(id => !minimized.has(id));
 function placeWin(w) {
   if (isMobile()) return;
   const r = w.getBoundingClientRect(), topH = $('.mc-top').offsetHeight, barH = $('#taskbar').offsetHeight;
-  const n = openStack.filter(id => !minimized.has(id)).length;  // cascade like Windows
-  const cascade = (n % 5) * 26;
-  w.style.left = Math.max(8, Math.round((innerWidth - r.width) / 2) - 40 + cascade) + 'px';
-  w.style.top = Math.max(topH + 6, Math.round(topH + (innerHeight - topH - barH - r.height) / 2) - 20 + cascade) + 'px';
+  const n = openStack.filter(id => !minimized.has(id)).length;
+  const cascade = (n % 5) * 24;
+  w.style.left = Math.max(8, Math.round((innerWidth - r.width) / 2) - 36 + cascade) + 'px';
+  w.style.top = Math.max(topH + 6, Math.round(topH + (innerHeight - topH - barH - r.height) / 2) - 18 + cascade) + 'px';
 }
 function focusWin(id) {
   const w = wins[id]; if (!w) return;
@@ -242,17 +247,31 @@ function openWin(id) {
   const w = wins[id]; if (!w) return;
   if (page !== 1) setPage(1);
   if (minimized.has(id)) return restoreWin(id);
-  if (w.hidden) {
+  if (w.hidden || w.classList.contains('closing')) {
+    clearTimeout(closeTimers.get(id));
+    sfx.open();
     w.hidden = false; w.classList.remove('closing', 'opening', 'minimizing'); void w.offsetWidth; w.classList.add('opening');
     placeWin(w);
   }
   focusWin(id);
 }
+const closeTimers = new Map();
 function closeWin(id) {
   const w = wins[id]; if (!w || (w.hidden && !minimized.has(id))) return;
+  sfx.close();
+  if (id === 'wmp') wmp.close();
+  if (id === 'music') musicCenter.close();
+  if (id === 'youtube') youtubeApp.close();
+  if (id === 'ie6') ie6.close();
+  if (id === 'pictochat') pictoChat.close();
   minimized.delete(id);
   w.classList.add('closing');
-  setTimeout(() => { w.hidden = true; w.classList.remove('closing', 'maximized'); }, 220);
+  clearTimeout(closeTimers.get(id));
+  closeTimers.set(id, setTimeout(() => {
+    w.hidden = true;
+    w.classList.remove('closing', 'maximized');
+    closeTimers.delete(id);
+  }, 220));
   const i = openStack.indexOf(id); if (i >= 0) openStack.splice(i, 1);
   syncShell();
 }
@@ -265,6 +284,8 @@ function taskVector(id, w) {
 }
 function minimizeWin(id) {
   const w = wins[id]; if (!w || w.hidden || minimized.has(id)) return;
+  sfx.tick();
+  if (id === 'pictochat') pictoChat.close();
   taskVector(id, w);
   minimized.add(id); w.classList.remove('opening', 'restoring'); w.classList.add('minimizing');
   setTimeout(() => { if (minimized.has(id)) { w.hidden = true; w.classList.remove('minimizing'); } }, 300);
@@ -272,59 +293,150 @@ function minimizeWin(id) {
 }
 function restoreWin(id) {
   const w = wins[id]; if (!w) return;
+  sfx.open();
   minimized.delete(id);
   w.classList.remove('minimizing'); w.hidden = false; taskVector(id, w);
   w.classList.remove('restoring'); void w.offsetWidth; w.classList.add('restoring');
   focusWin(id);
+  if (id === 'pictochat') openPictoChat();
 }
 function syncShell() {
   shell.classList.toggle('in-app', flip.isOpen);
   document.body.classList.toggle('covered', flip.isOpen || plaza.isOpen);
-  $('#mcBack').hidden = !(page === 1 || flip.isOpen || plaza.isOpen);
+  $('#mcBack').hidden = !(flip.isOpen || plaza.isOpen);
   const top = topWin();
   for (const [id, w] of Object.entries(wins)) w.classList.toggle('active', id === top);
   renderTasks();
 }
 function back() {
   if (!$('#viewer').hidden) return viewer.close();
-  if (flip.isOpen) return flip.close();
+  if (flip.isOpen) return flip.isInspecting ? flip.setInspect(false) : flip.close();
   if (plaza.isOpen) return plaza.cardOpen ? plaza.closeCard() : plaza.close();
   if (page === 1) return setPage(0);
 }
-$('#mcBack').addEventListener('click', back);
+$('#mcBack').addEventListener('click', () => { sfx.click(); back(); });
+
+function attachResizeHandles(w) {
+  function startResize(event) {
+    if (event.button !== 0 || !event.isPrimary || isMobile() || w.classList.contains('resizing')) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const { dir } = handle.dataset;
+    const { pointerId, clientX, clientY } = event;
+    w.classList.remove('maximized');
+    const bottom = innerHeight - $('#taskbar').offsetHeight;
+    const width = clamp(w.offsetWidth, 420, innerWidth);
+    const height = clamp(w.offsetHeight, 320, bottom);
+    const left = clamp(w.offsetLeft, 0, innerWidth - width);
+    const top = clamp(w.offsetTop, 0, bottom - height);
+    const right = left + width;
+    const base = top + height;
+
+    handle.setPointerCapture(pointerId);
+    w.classList.add('resizing');
+    function move(e) {
+      if (e.pointerId !== pointerId) return;
+      const dx = Math.round(e.clientX - clientX), dy = Math.round(e.clientY - clientY);
+      const x = dir.includes('w') ? clamp(left + dx, 0, right - 420) : left;
+      const y = dir.includes('n') ? clamp(top + dy, 0, base - 320) : top;
+      const endX = dir.includes('e') ? clamp(right + dx, left + 420, innerWidth) : right;
+      const endY = dir.includes('s') ? clamp(base + dy, top + 320, bottom) : base;
+      w.style.left = x + 'px';
+      w.style.top = y + 'px';
+      w.style.width = endX - x + 'px';
+      w.style.height = endY - y + 'px';
+    }
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('lostpointercapture', () => {
+      handle.removeEventListener('pointermove', move);
+      w.classList.remove('resizing');
+    }, { once: true });
+  }
+
+  for (const dir of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
+    const handle = document.createElement('div');
+    handle.className = 'win-resizer';
+    handle.dataset.dir = dir;
+    handle.setAttribute('aria-hidden', 'true');
+    handle.addEventListener('pointerdown', startResize);
+    w.append(handle);
+  }
+  const grip = $('#ieResizeGrip', w);
+  if (grip) {
+    grip.dataset.dir = 'se';
+    grip.addEventListener('pointerdown', startResize);
+  }
+}
+
 for (const w of Object.values(wins)) {
   const id = w.dataset.app, bar = $('.titlebar', w);
+  if ($('.cb-max', w)) attachResizeHandles(w);
   w.addEventListener('pointerdown', () => { if (topWin() !== id) focusWin(id); }, true);
   $$('[data-act]', w).forEach(b => b.addEventListener('click', e => {
     e.preventDefault();
     const act = b.dataset.act;
     if (act === 'close') closeWin(id);
     else if (act === 'min') minimizeWin(id);
-    else if (act === 'max') w.classList.toggle('maximized');
+    else if (act === 'max') { sfx.click(); w.classList.toggle('maximized'); }
   }));
-  bar.addEventListener('dblclick', e => { if (!e.target.closest('.cb') && $('.cb-max', w) && !isMobile()) w.classList.toggle('maximized'); });
+  bar.addEventListener('dblclick', e => {
+    if (!e.target.closest('.cb, .aq-dot, button') && ($('.cb-max', w) || $('.aq-grn', w)) && !isMobile()) {
+      sfx.click();
+      w.classList.toggle('maximized');
+    }
+  });
   bar.addEventListener('pointerdown', e => {
-    if (e.target.closest('.cb') || e.button !== 0 || isMobile()) return;
+    if (e.target.closest('.cb, .aq-dot, button') || e.button !== 0 || isMobile()) return;
     const r = w.getBoundingClientRect(), topH = $('.mc-top').offsetHeight;
+    const startX = e.clientX, startY = e.clientY;
     let ox = e.clientX - r.left, oy = e.clientY - r.top;
-    if (w.classList.contains('maximized')) { const fx = ox / r.width; w.classList.remove('maximized'); ox = w.getBoundingClientRect().width * fx; oy = 14; }
-    bar.setPointerCapture(e.pointerId); w.style.transition = 'none';
-    const move = ev => { w.style.left = Math.round(ev.clientX - ox) + 'px'; w.style.top = Math.round(clamp(ev.clientY - oy, topH, innerHeight - 80)) + 'px'; };
-    const up = ev => {
-      bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); w.style.transition = '';
-      if (ev.clientY <= topH + 2 && $('.cb-max', w)) w.classList.add('maximized');      // Aero Snap
+    let dragged = false;
+    const wasMax = w.classList.contains('maximized');
+    bar.setPointerCapture(e.pointerId);
+    const move = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!dragged) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        dragged = true;
+        w.style.transition = 'none';
+        if (wasMax) {
+          const fx = ox / Math.max(1, r.width);
+          w.classList.remove('maximized');
+          ox = Math.round(w.getBoundingClientRect().width * fx);
+          oy = 14;
+        }
+      }
+      w.style.left = Math.round(ev.clientX - ox) + 'px';
+      w.style.top = Math.round(clamp(ev.clientY - oy, 0, innerHeight - 80)) + 'px';
     };
-    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up);
+    const end = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      bar.removeEventListener('pointermove', move);
+      bar.removeEventListener('pointerup', end);
+      bar.removeEventListener('pointercancel', end);
+      w.style.transition = '';
+      // Aero Snap ONLY when actually dragged all the way to the very top edge of the screen
+      if (dragged && ev.type === 'pointerup' && ev.clientY <= 12 && ($('.cb-max', w) || $('.aq-grn', w))) {
+        sfx.click();
+        w.classList.add('maximized');
+      }
+    };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
   });
 }
 
 /* ============================================================ taskbar */
+const PINNED_TASKS = new Set(['pictochat', 'photos']);
 function renderTasks() {
   const top = topWin();
-  $('#tbTasks').innerHTML = Object.entries(WIN_META).map(([id, m]) => {
-    const open = openStack.includes(id);
-    return `<button class="tb-task${open ? ' open' : ''}${id === top ? ' active' : ''}" data-id="${id}" style="--hue:${m.hue}" title="${m.label}" aria-label="${m.label}"><span class="ti ${m.ico}"></span></button>`;
-  }).join('');
+  $('#tbTasks').innerHTML = Object.entries(WIN_META)
+    .filter(([id]) => PINNED_TASKS.has(id) || openStack.includes(id))
+    .map(([id, m]) => {
+      const open = openStack.includes(id);
+      return `<button class="tb-task${open ? ' open' : ''}${id === top ? ' active' : ''}" data-id="${id}" style="--hue:${m.hue}" title="${m.label}" aria-label="${m.label}"><span class="ti ${m.ico}"></span>${open ? `<span class="tl">${m.label}</span>` : ''}</button>`;
+    }).join('');
 }
 $('#tbTasks').addEventListener('click', e => {
   const b = e.target.closest('.tb-task'); if (!b) return;
@@ -334,48 +446,123 @@ $('#tbTasks').addEventListener('click', e => {
   else if (topWin() === id) minimizeWin(id);
   else focusWin(id);
 });
-$('#tbOrb').addEventListener('click', () => setPage(0));
-$('#trayMusic').addEventListener('click', () => bgm.toggle());
+$('#tbOrb').addEventListener('click', () => { sfx.click(); setPage(0); });
+const traySfx = $('#traySfx');
+const syncSfxTray = () => {
+  traySfx.classList.toggle('on', sfx.enabled);
+  traySfx.textContent = sfx.enabled ? '🔊' : '🔇';
+};
+syncSfxTray();
+traySfx.addEventListener('click', () => { sfx.toggle(); syncSfxTray(); });
 $('#tbPeek').addEventListener('click', () => {
   const visible = openStack.filter(id => !minimized.has(id));
-  if (visible.length) { visible.forEach(minimizeWin); $('#tbPeek').dataset.peek = visible.join(','); speakSoon('peek'); }
+  if (visible.length) { visible.forEach(minimizeWin); $('#tbPeek').dataset.peek = visible.join(','); buddy.react(); }
   else ($('#tbPeek').dataset.peek || '').split(',').filter(id => openStack.includes(id)).forEach(restoreWin);
 });
 
+/* ============================================================ media, browser and chat */
+const musicCenter = createMusicCenter({
+  root: $('#win-music'),
+  toast,
+  onPlayState: playing => {
+    $$('.tile[data-id="music"]').forEach(t => t.classList.toggle('playing', playing));
+    $('#trayMusic').classList.toggle('on', playing);
+    if (playing) youtubeApp?.pause();
+  },
+});
+const youtubeApp = createYouTubeApp({
+  root: $('#win-youtube'),
+  toast,
+  onPlayState: playing => {
+    if (playing) musicCenter.pause();
+  },
+});
+const wmp = createWMP({ root: $('#win-wmp'), toast });
+const ie6 = createIE6({ root: $('#win-ie6') });
+let lastNotifiedPcId = '';
+let inboxTimer = 0;
+let inboxSeen = null; // roomId -> last message id already known
+function notifyPictoMessage(msg) {
+  if (!msg || !msg.id || msg.id === lastNotifiedPcId) return;
+  lastNotifiedPcId = msg.id;
+  buddy.react();
+  if (msg.secret) {
+    buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''} · 새 메시지가 도착했습니다.`);
+    return;
+  }
+  const preview = msg.text ? msg.text.slice(0, 28) : '그림을 보냈습니다.';
+  buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''} · ${msg.name}: ${preview}`);
+}
+const pictoChat = createPictoChat({ root: $('#win-pictochat'), toast, onIncoming: notifyPictoMessage });
+function openPictoChat() {
+  pictoChat.open();
+}
+// Watches the public room and any secret rooms unlocked in this browser session.
+async function checkPictoInbox() {
+  if (document.hidden) return;
+  try {
+    const r = await fetch('api/pictochat/rooms', { headers: { 'X-Room-Tokens': pictoRoomTokensHeader() } });
+    if (!r.ok) return;
+    const rooms = (await r.json())?.rooms || [];
+    const first = !inboxSeen;
+    const prev = inboxSeen || new Map();
+    inboxSeen = new Map(rooms.map(room => [room.id, room.lastId]));
+    if (first) return;
+    const fresh = rooms.filter(room => room.lastId && room.lastText !== undefined && prev.get(room.id) !== room.lastId &&
+      room.lastName !== pictoChat.myName());
+    if (fresh.length && wins.pictochat?.hidden) {
+      const room = fresh.at(-1);
+      notifyPictoMessage({ id: room.lastId, name: room.lastName, text: room.lastText === '[그림]' ? '' : room.lastText, roomName: room.name });
+    }
+  } catch {}
+}
+function startInboxWatch() {
+  clearInterval(inboxTimer);
+  inboxSeen = null;
+  checkPictoInbox();
+  inboxTimer = setInterval(checkPictoInbox, 8000);
+}
+
 /* ============================================================ apps (shared by start strip + desktop icons) */
 const APPS = {
-  photos: () => openWin('photos'),
+  photos: () => openFlip(0),
+  photosFolder: () => openWin('photos'),
+  wmp: () => { openWin('wmp'); wmp.open(); },
+  ie6: () => { if (!requireLogin('Internet Explorer는 승인된 프로필로 로그인해야 쓸 수 있습니다')) return; openWin('ie6'); ie6.open(); },
+  pictochat: () => { openWin('pictochat'); openPictoChat(); },
+  music: () => { openWin('music'); musicCenter.open(); },
+  youtube: () => { openWin('youtube'); youtubeApp.open(); },
   guest: () => { openWin('guest'); loadGuestbook(); },
-  profile: () => openWin('profile'),
+  profile: () => { openWin('profile'); loadAdminList(); },
   backgrounds: () => openWin('backgrounds'),
   plaza: () => openPlaza(),
   flip: () => openFlip(0),
-  music: () => bgm.toggle(),
+  upload: () => { if (!requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return; $('#fileInput').click(); },
 };
-const APP_LINE = { photos: 'photos', guest: 'guestbook', profile: 'profile', backgrounds: 'backgrounds', plaza: 'plaza', flip: 'flip' };
-const launch = id => { APPS[id]?.(); if (APP_LINE[id]) speakSoon(APP_LINE[id]); };
-// coalesce: when one action triggers several events, only the last line is spoken
-let speakTimer = 0;
-function speakSoon(kind, vars) { clearTimeout(speakTimer); speakTimer = setTimeout(() => buddy.react(kind, vars), 120); }
+const launch = id => APPS[id]?.();
 
 /* ============================================================ desktop icons */
 const DESK = [
   { id: 'photos', label: '사진', ico: 'ico-album' },
-  { id: 'guest', label: '방명록', ico: 'ico-guest' },
-  { id: 'plaza', label: '추억 광장', ico: 'ico-plaza' },
-  { id: 'profile', label: '프로필', ico: 'ico-hompy' },
+  { id: 'wmp', label: 'Media Player', ico: 'ico-wmp' },
+  { id: 'ie6', label: 'Internet Explorer', ico: 'ico-ie6' },
+  { id: 'pictochat', label: 'PictoChat', ico: 'ico-pictochat' },
   { id: 'music', label: '음악', ico: 'ico-music' },
+  { id: 'youtube', label: 'YouTube', ico: 'ico-youtube' },
+  { id: 'plaza', label: '추억 광장', ico: 'ico-plaza' },
+  { id: 'guest', label: '방명록', ico: 'ico-guest' },
+  { id: 'profile', label: '프로필', ico: 'ico-hompy' },
   { id: 'backgrounds', label: '배경화면', ico: 'ico-wall' },
-  { id: 'flip', label: 'Flip 3D', ico: 'ico-flip' },
 ];
 $('#deskIcons').innerHTML = DESK.map(d => `<button class="dicon" data-id="${d.id}"><span class="di ${d.ico}"></span><span>${d.label}</span></button>`).join('');
 {
   const icons = $('#deskIcons');
-  const fire = b => { b.classList.remove('launch'); void b.offsetWidth; b.classList.add('launch'); launch(b.dataset.id); };
+  const fire = b => { sfx.click(); b.classList.remove('launch'); void b.offsetWidth; b.classList.add('launch'); launch(b.dataset.id); };
   icons.addEventListener('click', e => {
     const b = e.target.closest('.dicon'); if (!b) return;
+    sfx.tick();
     $$('.dicon', icons).forEach(x => x.classList.toggle('sel', x === b));
-    if (isMobile() || matchMedia('(pointer: coarse)').matches) fire(b);       // touch: single tap opens
+    if (isMobile() || matchMedia('(pointer: coarse)').matches) fire(b);
   });
   icons.addEventListener('dblclick', e => { const b = e.target.closest('.dicon'); if (b && !isMobile()) fire(b); });
   icons.addEventListener('keydown', e => { const b = e.target.closest('.dicon'); if (b && e.key === 'Enter') { e.stopPropagation(); fire(b); } });
@@ -393,28 +580,30 @@ $('#deskIcons').innerHTML = DESK.map(d => `<button class="dicon" data-id="${d.id
   };
   B.style.opacity = 0;
   setInterval(next, 4200); setTimeout(next, 900);
-  $('#gSlides').addEventListener('click', () => openViewer(k, true));
+  $('#gSlides').addEventListener('click', () => { sfx.click(); openFlip(k, photos, true); });
 }
 function setMeters(v) {
   $('#gToday').textContent = v.today.toLocaleString(); $('#gTotal').textContent = v.total.toLocaleString();
   const ang = f => `rotate(${-135 + 270 * clamp(f, 0, 1)}deg)`;
   requestAnimationFrame(() => {
-    $('#needleToday').style.transform = ang(Math.log10(1 + v.today) / 2);       // 0 … 100/day
-    $('#needleTotal').style.transform = ang(Math.log10(1 + v.total) / 5);       // 0 … 100k
+    $('#needleToday').style.transform = ang(Math.log10(1 + v.today) / 2);
+    $('#needleTotal').style.transform = ang(Math.log10(1 + v.total) / 5);
   });
 }
 
 /* ============================================================ Media Center strip */
 const AREAS = [
-  { id: 'photos', label: 'photos', act: () => launch('photos') },
-  { id: 'plaza', label: 'memories', act: () => launch('plaza') },
-  { id: 'flip', label: 'flip 3d', act: () => openFlip(0) },
-  { id: 'slideshow', label: 'slide show', act: () => openViewer(0, true) },
-  { id: 'upload', label: 'upload', act: () => $('#fileInput').click() },
-  { id: 'guest', label: 'guestbook', act: () => launch('guest') },
-  { id: 'profile', label: 'profile', act: () => launch('profile') },
-  { id: 'music', label: 'music', act: () => launch('music') },
-  { id: 'backgrounds', label: 'backgrounds', act: () => launch('backgrounds') },
+  { id: 'photos', label: 'photos' },
+  { id: 'wmp', label: 'media player' },
+  { id: 'ie6', label: 'internet explorer' },
+  { id: 'pictochat', label: 'pictochat' },
+  { id: 'music', label: 'music' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'plaza', label: 'memories' },
+  { id: 'guest', label: 'guestbook' },
+  { id: 'profile', label: 'profile' },
+  { id: 'backgrounds', label: 'backgrounds' },
+  { id: 'upload', label: 'upload' },
 ];
 const N = AREAS.length;
 const track = $('#mcTrack'), strip = $('#mcStrip'), titleEl = $('#mcTitle');
@@ -425,14 +614,16 @@ const tiles = $$('.tile', track);
 function tileFace(id) {
   const p = k => photos[k % Math.max(1, photos.length)]?.thumb || photos[k % Math.max(1, photos.length)]?.src || '';
   switch (id) {
-    case 'photos': return `<span class="tile-img" style="background-image:url(${p(4)})"></span><span class="tile-stack" style="position:absolute;inset:0"><img src="${p(0)}" alt=""><img src="${p(2)}" alt=""><img src="${p(13)}" alt=""></span>`;
-    case 'flip': return `<span class="tile-flip" style="position:absolute;inset:0"><img src="${p(5)}" alt=""><img src="${p(3)}" alt=""><img src="${p(1)}" alt=""></span>`;
-    case 'slideshow': return `<span class="tile-crossfade"><img src="${p(8)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><img src="${p(9)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0"></span>`;
+    case 'photos': return `<span class="tile-img" style="background-image:url(${p(4)})"></span><span class="tile-flip" style="position:absolute;inset:0"><img src="${p(5)}" alt=""><img src="${p(3)}" alt=""><img src="${p(1)}" alt=""></span>`;
+    case 'wmp': return `<span class="tile-wmp-bg"></span><span class="tile-ico ico-wmp"></span>`;
+    case 'ie6': return `<span class="tile-ico ico-ie6"></span>`;
+    case 'pictochat': return `<span class="tile-ico ico-pictochat"></span>`;
     case 'plaza': return `<span class="tile-img" style="background-image:url(${p(10)});filter:saturate(1.2) brightness(1.05)"></span><span class="tile-plaza"><img src="${p(6)}" alt=""><img src="${p(11)}" alt=""><span class="tile-ico ico-plaza"></span></span>`;
     case 'upload': return `<span class="tile-ico ico-up"></span>`;
     case 'guest': return `<span class="tile-ico ico-guest"></span>`;
     case 'profile': return `<img class="profile-src" src="${esc(profileSrc())}" alt="">`;
-    case 'music': return `<span class="tile-eq">${'<i></i>'.repeat(7)}</span>`;
+    case 'music': return `<span class="tile-ico ico-music" style="top:38%;width:58px;height:58px"></span><span class="tile-eq" style="bottom:12%;height:42px">${'<i></i>'.repeat(7)}</span>`;
+    case 'youtube': return `<span class="tile-ico ico-youtube"></span>`;
     case 'backgrounds': return `<img src="${currentWall().thumb}" alt="">`;
   }
   return '';
@@ -444,23 +635,15 @@ function refreshTile(id) {
   if (cell) cell.style.backgroundImage = tileThumb(id);
 }
 const tileThumb = id => {
-  const img = $(`.tile[data-id="${id}"] img`);
-  if (img?.getAttribute('src')) return `url(${img.getAttribute('src')})`;
   const ico = $(`.tile[data-id="${id}"] .tile-ico`);
-  return ico ? getComputedStyle(ico).backgroundImage : '';
+  if (ico) return getComputedStyle(ico).backgroundImage;
+  const img = $(`.tile[data-id="${id}"] img`);
+  return img?.getAttribute('src') ? `url(${img.getAttribute('src')})` : '';
 };
 $('#dsiCells').innerHTML = AREAS.map(() => '<i></i>').join('');
 const refreshAllTiles = () => AREAS.forEach(a => refreshTile(a.id));
 
-// slideshow tile crossfade
-setInterval(() => {
-  const imgs = $$('.tile[data-id="slideshow"] img'); if (imgs.length < 2 || !photos.length) return;
-  const [a, b] = imgs, show = a.style.opacity === '0' ? a : b, hide = show === a ? b : a;
-  show.src = photos[Math.random() * photos.length | 0].thumb || show.src;
-  show.onload = () => { show.style.opacity = 1; hide.style.opacity = 0; };
-}, 3500);
-
-// physics: drag with inertia + spring snap (same feel as Flip 3D)
+// physics: drag with inertia + spring snap
 const m = { pos: store.get('mcPos', 0), vel: 0, target: store.get('mcPos', 0), drag: null, shown: -1 };
 function spacing() { return isMobile() ? Math.min(200, innerWidth * 0.46) : 270; }
 function stripFrame(now) {
@@ -477,7 +660,7 @@ function stripFrame(now) {
   const tilt = clamp(-m.vel * 3, -18, 18);
   for (let i = 0; i < N; i++) {
     let d = i - m.pos;
-    d = mod(d + N / 2, N) - N / 2;                       // endless loop
+    d = mod(d + N / 2, N) - N / 2;
     const ad = Math.abs(d);
     const sc = ad < 1 ? 1.32 - 0.32 * ad : clamp(1 - (ad - 1) * 0.08, 0.6, 1);
     const x = d * S + Math.sign(d) * Math.min(ad, 1) * S * 0.18;
@@ -491,6 +674,7 @@ function stripFrame(now) {
   const idx = mod(Math.round(m.pos), N);
   if (idx !== m.shown) {
     const dir = m.shown < 0 ? 0 : (mod(idx - m.shown, N) <= N / 2 ? 30 : -30);
+    if (m.shown >= 0) sfx.tick();
     m.shown = idx;
     tiles.forEach((t, i) => t.classList.toggle('sel', i === idx));
     titleEl.textContent = AREAS[idx].label;
@@ -498,7 +682,6 @@ function stripFrame(now) {
     titleEl.classList.remove('swap'); void titleEl.offsetWidth; titleEl.classList.add('swap');
     store.set('mcPos', idx);
   }
-  // DSi scrubber window
   const cells = $$('#dsiCells i'); if (cells.length) {
     const cw = cells[0].offsetWidth + 3;
     $('#dsiWindow').style.transform = `translateX(${(mod(m.pos, N) * cw - 3 - (36 - cw + 3) / 2 + 3).toFixed(1)}px)`;
@@ -507,12 +690,12 @@ function stripFrame(now) {
 requestAnimationFrame(stripFrame);
 const go = n => { m.target = Math.round(m.target) + n; };
 const centerOn = i => { let d = mod(i - Math.round(m.pos), N); if (d > N / 2) d -= N; m.target = Math.round(m.pos) + d; };
-const activate = () => AREAS[mod(Math.round(m.target), N)].act();
+const activate = () => { sfx.click(); launch(AREAS[mod(Math.round(m.target), N)].id); };
 
 strip.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   m.drag = { x0: e.clientX, y0: e.clientY, pos0: m.pos, samples: [], moved: false, tile: e.target.closest('.tile') };
-  m.vel = 0; m.drag.id = e.pointerId;               // capture lazily: capturing now would retarget the tap's click to the strip
+  m.vel = 0; m.drag.id = e.pointerId;
 });
 strip.addEventListener('pointermove', e => {
   const d = m.drag; if (!d) return;
@@ -526,10 +709,10 @@ strip.addEventListener('pointermove', e => {
   const a = d.samples[0], b = d.samples[d.samples.length - 1];
   m.vel = b.t > a.t ? (b.p - a.p) / ((b.t - a.t) / 1000) : 0;
 });
-const stripUp = e => {
+const stripUp = () => {
   const d = m.drag; if (!d) return;
   m.drag = null; strip.classList.remove('drag');
-  if (!d.moved) return;                                  // taps are handled on 'click' (avoids ghost clicks)
+  if (!d.moved) return;
   m.dragged = true; setTimeout(() => { m.dragged = false; }, 0);
   const s = d.samples, now = performance.now();
   if (s.length && now - s[s.length - 1].t > 80) m.vel *= 0.2;
@@ -552,7 +735,6 @@ $('#mcHome').addEventListener('wheel', e => {
   else { m.target += delta / 220; clearTimeout(m.wt); m.wt = setTimeout(() => { m.target = Math.round(m.target); }, 140); }
 }, { passive: false });
 
-// DSi scrubber: tap / drag to jump
 const scrub = $('#dsiScrub');
 const scrubTo = e => {
   const r = $('#dsiCells').getBoundingClientRect();
@@ -563,9 +745,12 @@ scrub.addEventListener('pointerup', () => { scrub.onpointermove = null; });
 
 /* ============================================================ keyboard */
 addEventListener('keydown', e => {
+  if (e.defaultPrevented) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if (e.key === 'Escape') {
-    if (page === 1 && !flip.isOpen && !plaza.isOpen && topWin()) closeWin(topWin()); else if (!typing) back();
+    if (!$('#viewer').hidden || flip.isOpen || plaza.isOpen) back();
+    else if (page === 1 && topWin()) closeWin(topWin());
+    else if (!typing) back();
     return;
   }
   if (typing || !$('#viewer').hidden || flip.isOpen) return;
@@ -587,22 +772,26 @@ async function loadPhotos() {
 }
 function renderPhotos() {
   $('#thumbGrid').innerHTML = photos.map((p, i) => `
-    <div class="thumb" tabindex="0" data-i="${i}" style="animation-delay:${Math.min(i, 24) * 20}ms"><div class="tw"><img src="${esc(p.thumb || p.src)}" alt="" loading="lazy"></div></div>`).join('');
-  $('#photoCount').textContent = photos.length;
+    <div class="thumb" tabindex="0" data-i="${i}" style="animation-delay:${Math.min(i, 24) * 20}ms">
+      <div class="tw"><img src="${esc(p.thumb || p.src)}" alt="" loading="lazy"></div>
+      <div class="t-lbl">${esc(p.title || '')}</div>
+    </div>`).join('');
+  $('#photoCount').textContent = `${photos.length}장`;
 }
 const grid = $('#thumbGrid');
 let lastTap = { i: -1, t: 0 };
 grid.addEventListener('click', e => {
   const t = e.target.closest('.thumb'); if (!t || t.classList.contains('uploading')) return;
+  sfx.tick();
   const i = +t.dataset.i, now = Date.now();
   $$('.thumb', grid).forEach(x => x.classList.toggle('sel', x === t));
-  if (isMobile() || (lastTap.i === i && now - lastTap.t < 400)) openFlip(i);
+  if (isMobile() || (lastTap.i === i && now - lastTap.t < 400)) openFlip(i, photos, true);
   lastTap = { i, t: now };
 });
-grid.addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.closest('.thumb'); if (t) openFlip(+t.dataset.i); } });
-$('#btnFlip').addEventListener('click', () => openFlip(+($('.thumb.sel', grid)?.dataset.i || 0)));
-$('#btnShow').addEventListener('click', () => openViewer(+($('.thumb.sel', grid)?.dataset.i || 0), true));
-$('#btnUpload').addEventListener('click', () => $('#fileInput').click());
+grid.addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.closest('.thumb'); if (t) openFlip(+t.dataset.i, photos, true); } });
+$('#btnFlip').addEventListener('click', () => { sfx.click(); openFlip(+($('.thumb.sel', grid)?.dataset.i || 0)); });
+$('#btnShow').addEventListener('click', () => { sfx.click(); openViewer(+($('.thumb.sel', grid)?.dataset.i || 0), true); });
+$('#btnUpload').addEventListener('click', () => { if (!requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return; sfx.click(); $('#fileInput').click(); });
 $('#fileInput').addEventListener('change', e => { upload([...e.target.files]); e.target.value = ''; });
 
 const dz = $('#dropzone');
@@ -613,7 +802,7 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; dz.classList.remove('drag');
   const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'));
-  if (files.length) upload(files);
+  if (files.length && requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) upload(files);
 });
 
 async function shrink(file) {
@@ -635,37 +824,241 @@ async function postPhoto(f) {
   return r.json();
 }
 async function upload(files) {
-  if (!files.length) return;
-  openWin('photos');
-  const temps = files.map(f => {
-    const el = document.createElement('div');
-    el.className = 'thumb uploading';
-    el.innerHTML = `<div class="tw"><img alt=""></div>`;
-    el.querySelector('img').src = URL.createObjectURL(f);
-    grid.prepend(el); return el;
-  });
+  if (!files.length || !requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return;
   let ok = 0, fail = '';
   for (const f of files) { try { await postPhoto(f); ok++; } catch (err) { fail = err.message; } }
-  temps.forEach(t => URL.revokeObjectURL(t.querySelector('img').src));
+  const wasFullAlbum = flipList === photos;
   await loadPhotos();
-  if (ok) toast(`+${ok}`); if (fail) toast(fail);
-  buddy.react(fail && !ok ? 'upload-fail' : 'upload', { n: ok });
+  if (flip.isOpen && wasFullAlbum) {
+    flipList = photos;
+    flip.update(flipList);
+  }
+  if (ok) { sfx.chime(); toast(`사진 ${ok}장 추가`); }
+  if (fail) toast(fail);
+  buddy.react();
 }
 
-/* ============================================================ Flip 3D */
+/* ============================================================ Flip 3D + Inspect Info & Comments Panel */
 let flipList = [];
+let currentPhoto = null;
+let currentPhotoIdx = 0;
+let commentReqSeq = 0;
+
+function formatPhotoTime(iso) {
+  if (!iso) return '날짜 정보 없음';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit' });
+  } catch { return iso; }
+}
+
+async function renderFlipPanel(photo, idx) {
+  if (!photo) return;
+  currentPhoto = photo;
+  currentPhotoIdx = idx;
+  $('#flipCounter').textContent = `${idx + 1} / ${flipList.length}`;
+  $('#fpTitle').textContent = photo.title || '제목 없음';
+  $('#fpTime').textContent = `🕒 ${formatPhotoTime(photo.date)}`;
+  $('#fpCaption').textContent = photo.caption || '';
+  $('#fpTitleInput').value = photo.title || '';
+  $('#fpCaptionInput').value = photo.caption || '';
+  $('#fpEditForm').hidden = true;
+  $('#fpCaption').hidden = false;
+  $('#fpDeleteBtn').hidden = !canDeletePhoto(photo);
+  $('#fpEditBtn').hidden = !canEditPhoto(photo);
+
+  const seq = ++commentReqSeq;
+  $('#fpComments').innerHTML = `<li class="fp-c-empty">불러오는 중…</li>`;
+  try {
+    const r = await fetch(`api/photos/${encodeURIComponent(photo.id)}/comments`);
+    if (!r.ok) throw new Error('Could not load comments');
+    const list = await r.json();
+    if (seq !== commentReqSeq) return;
+    if (!list.length) {
+      $('#fpComments').innerHTML = `<li class="fp-c-empty">댓글 없음</li>`;
+    } else {
+      $('#fpComments').innerHTML = list.map(c => `
+        <li class="fp-c-item" style="--pc-col: ${chatColor(c)}">
+          <div class="fp-c-head"><span class="fp-c-av pc-av" style="background-color: color-mix(in srgb, var(--pc-col) 40%, #fff); background-blend-mode: luminosity" aria-hidden="true"></span><b>${esc(c.name)}</b><time datetime="${esc(c.date)}">${esc(formatPhotoTime(c.date))}</time>${adminDeleteButton('comment', photo.id, c.id)}</div>
+          <p>${esc(c.text)}</p>
+        </li>`).join('');
+    }
+  } catch {
+    if (seq === commentReqSeq) {
+      $('#fpComments').innerHTML = `<li class="fp-c-empty">댓글 로드 실패</li>`;
+    }
+  }
+}
+
 const flip = createFlip({
-  root: $('#flip'), world: $('#flipWorld'), title: $('#flipTitle'),
-  onOpen: i => openViewer(i, false, flipList),
+  root: $('#flip'),
+  world: $('#flipWorld'),
+  title: $('#flipTitle'),
+  panel: $('#flipPanel'),
+  onStep: () => sfx.tick(),
+  onFocusChange: (photo, idx) => {
+    $('#flipCounter').textContent = `${idx + 1} / ${flipList.length}`;
+    if (flip.isInspecting) renderFlipPanel(photo, idx);
+  },
+  onInspectChange: (on, photo, idx) => {
+    sfx.click();
+    if (on && photo) renderFlipPanel(photo, idx);
+  },
   onClose: () => setTimeout(syncShell, 320),
 });
-function openFlip(i = 0, list = photos) {
-  if (!list.length) return;
-  flipList = list; flip.show(list, i); syncShell();
-}
-$('#flipClose').addEventListener('click', () => flip.close());
 
-/* ============================================================ viewer */
+function openFlip(i = 0, list = photos, startInspect = false) {
+  if (!list.length) return;
+  loadFlipCommentName();
+  sfx.open();
+  flipList = list;
+  flip.show(list, i, startInspect);
+  syncShell();
+}
+
+$('#flipClose').addEventListener('click', () => { sfx.close(); flip.close(); });
+$('#fpClose').addEventListener('click', () => flip.setInspect(false));
+$('#flipUpload').addEventListener('click', () => {
+  if (!currentUser) {
+    flip.close();
+    requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다');
+    return;
+  }
+  sfx.click();
+  $('#fileInput').click();
+});
+$('#flipShow').addEventListener('click', () => { sfx.click(); openViewer(flip.current(), true, flipList); });
+$('#flipFolder').addEventListener('click', () => { sfx.click(); flip.close(); setTimeout(() => openWin('photos'), 260); });
+
+// Edit caption/title inside Flip 3D right panel
+$('#fpEditBtn').addEventListener('click', () => {
+  if (!canEditPhoto(currentPhoto)) return toast('내가 올린 사진만 편집할 수 있습니다');
+  sfx.click();
+  const open = $('#fpEditForm').hidden;
+  $('#fpEditForm').hidden = !open;
+  $('#fpCaption').hidden = open;
+  if (open) $('#fpCaptionInput').focus();
+});
+$('#fpEditCancel').addEventListener('click', () => {
+  sfx.tick();
+  $('#fpEditForm').hidden = true;
+  $('#fpCaption').hidden = false;
+});
+$('#fpEditForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const photo = currentPhoto;
+  if (!photo || !canEditPhoto(photo)) return;
+  const title = $('#fpTitleInput').value.trim();
+  const caption = $('#fpCaptionInput').value.trim();
+  try {
+    const r = await fetch(`api/photos/${encodeURIComponent(photo.id)}/meta`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, caption }),
+    });
+    if (!r.ok) {
+      const data = await r.json().catch(() => null);
+      return toast(data?.error || '저장 실패');
+    }
+    const saved = await r.json();
+    Object.assign(photo, { title: saved.title, caption: saved.caption });
+    if (photo === currentPhoto && flip.isInspecting) {
+      $('#flipTitle').textContent = photo.title;
+      const frontCaption = $('.fcard.front .fc-cap', $('#flipWorld'));
+      if (frontCaption) frontCaption.textContent = photo.title;
+      renderFlipPanel(photo, currentPhotoIdx);
+    }
+    sfx.chime();
+    renderPhotos();
+    toast('저장 완료');
+  } catch { toast('저장 실패'); }
+});
+
+// Comment submit inside Flip 3D right panel
+const flipCommentName = $('#fpCName');
+function tintFlipCommentName() {
+  const name = flipCommentName.value.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 20);
+  flipCommentName.style.setProperty('--pc-col', name ? pictoColor(name) : DS_COLORS[0]);
+  return name;
+}
+function loadFlipCommentName() {
+  flipCommentName.value = readPictoName() || store.get('gbName', '');
+  tintFlipCommentName();
+}
+function saveFlipCommentName() {
+  const name = tintFlipCommentName();
+  try { localStorage.setItem(PICTO_NAME_KEY, name); } catch {}
+  return name;
+}
+flipCommentName.style.borderColor = 'var(--pc-col)';
+loadFlipCommentName();
+flipCommentName.addEventListener('input', tintFlipCommentName);
+flipCommentName.addEventListener('change', saveFlipCommentName);
+$('#fpCommentForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const photo = currentPhoto;
+  if (!photo) return;
+  const f = e.target;
+  const data = { name: saveFlipCommentName(), text: f.text.value.trim() };
+  if (!data.name || !data.text) return;
+  const r = await fetch(`api/photos/${encodeURIComponent(photo.id)}/comments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  }).catch(() => null);
+  if (!r?.ok) return toast('댓글 등록 실패');
+  sfx.chime();
+  store.set('gbName', data.name);
+  $('#gbForm').name.value = data.name;
+  if (photo === currentPhoto && flip.isInspecting) {
+    if (f.text.value.trim() === data.text) f.text.value = '';
+    await renderFlipPanel(photo, currentPhotoIdx);
+  }
+});
+
+$('#fpProfileBtn').addEventListener('click', () => {
+  if (!currentPhoto) return;
+  sfx.chime();
+  setProfile(currentPhoto.thumb || currentPhoto.src, true);
+  toast('프로필 사진 설정');
+});
+$('#fpSlideBtn').addEventListener('click', () => {
+  sfx.click();
+  openViewer(flip.current(), true, flipList);
+});
+// Photos belong to the profile that uploaded them; only that profile may delete them.
+// (Older uploads without an owner can be deleted by any logged-in profile.)
+// Editing: the uploader only; built-in and older owner-less photos are editable by any logged-in profile.
+function canEditPhoto(photo) {
+  return !!photo && !!currentUser && (!photo.ownerId || photo.ownerId === currentUser.id);
+}
+function canDeletePhoto(photo) {
+  return !!photo && !photo.builtin && !!currentUser && (!photo.ownerId || photo.ownerId === currentUser.id);
+}
+async function deletePhoto(photo) {
+  if (!canDeletePhoto(photo)) { toast('내가 올린 사진만 삭제할 수 있습니다'); return false; }
+  const r = await fetch('api/photos/' + photo.id, { method: 'DELETE' }).catch(() => null);
+  if (!r?.ok) {
+    const data = await r?.json().catch(() => null);
+    toast(data?.error || '삭제 실패');
+    return false;
+  }
+  return true;
+}
+$('#fpDeleteBtn').addEventListener('click', async () => {
+  const p = currentPhoto;
+  if (!canDeletePhoto(p) || !confirm('이 사진을 삭제할까요?')) return;
+  if (!await deletePhoto(p)) return;
+  sfx.close();
+  buddy.react();
+  await loadPhotos();
+  flipList = flipList.filter(x => x.id !== p.id);
+  if (!flipList.length) return flip.close();
+  flip.update(flipList);
+  renderFlipPanel(flipList[flip.current()], flip.current());
+});
+
+/* ============================================================ viewer (Slideshow) */
 const viewer = (() => {
   const root = $('#viewer'), A = $('#pvImgA'), B = $('#pvImgB');
   let list = [], i = 0, front = A, rot = 0, timer = 0;
@@ -678,26 +1071,26 @@ const viewer = (() => {
     back.src = p.src;
     if (instant) front.style.opacity = 0;
     $('#pvTitle').textContent = p.title;
-    $('#pvDelete').hidden = !!p.builtin;
+    $('#pvDelete').hidden = !canDeletePhoto(p);
   }
   function play(on) { root.classList.toggle('playing', on); clearInterval(timer); if (on) timer = setInterval(() => show(i + 1), 3200); }
-  function open(n, slideshow, l) { list = l; root.hidden = false; show(n, true); play(!!slideshow); }
-  function close() { play(false); root.hidden = true; if (flip.isOpen) flip.update(flipList); }
-  $('#pvPrev').onclick = () => show(i - 1);
-  $('#pvNext').onclick = () => show(i + 1);
-  $('#pvPlay').onclick = () => play(!root.classList.contains('playing'));
-  $('#pvRotate').onclick = () => { rot += 90; front.style.transform = `rotate(${rot}deg)`; };
-  $('#pvClose').onclick = close;
-  $('#pvProfile').onclick = () => { setProfile(list[i].thumb || list[i].src); toast('✓'); };
+  function open(n, slideshow, l) { list = l; root.hidden = false; show(n, true); play(!!slideshow); $('#pvClose').focus(); }
+  function close() { play(false); root.hidden = true; if (flip.isOpen) { flip.update(flipList); $('#flip').focus(); } }
+  $('#pvPrev').onclick = () => { sfx.tick(); show(i - 1); };
+  $('#pvNext').onclick = () => { sfx.tick(); show(i + 1); };
+  $('#pvPlay').onclick = () => { sfx.click(); play(!root.classList.contains('playing')); };
+  $('#pvRotate').onclick = () => { sfx.tick(); rot += 90; front.style.transform = `rotate(${rot}deg)`; };
+  $('#pvClose').onclick = () => { sfx.close(); close(); };
+  $('#pvProfile').onclick = () => { sfx.chime(); setProfile(list[i].thumb || list[i].src, true); toast('프로필 사진 설정'); };
   $('#pvDelete').onclick = async () => {
-    const p = list[i]; if (p.builtin || !confirm('삭제할까요?')) return;
-    await fetch('api/photos/' + p.id, { method: 'DELETE' }); speakSoon('delete');
+    const p = list[i]; if (!canDeletePhoto(p) || !confirm('삭제할까요?')) return;
+    if (!await deletePhoto(p)) return;
+    buddy.react();
     await loadPhotos();
     list = list.filter(x => x.id !== p.id); flipList = flipList.filter(x => x.id !== p.id);
     if (!list.length) return close();
     show(Math.min(i, list.length - 1), true);
   };
-  // swipe
   const cv = $('#pvCanvas'); let sx = null;
   cv.addEventListener('pointerdown', e => { sx = e.clientX; });
   cv.addEventListener('pointerup', e => {
@@ -721,39 +1114,434 @@ function openViewer(i, slideshow = false, list = photos) { if (list.length) view
 async function loadGuestbook() {
   let list = [];
   try { list = await (await fetch('api/guestbook')).json(); } catch {}
-  guests = list;
   $('#gbList').innerHTML = list.map((g, k) => `
-    <li class="gb-item" style="animation-delay:${k * 40}ms"><header><span>${esc(g.mood)}</span><b>${esc(g.name)}</b><small>${new Date(g.date).toLocaleDateString('ko-KR')}</small></header><p>${esc(g.text)}</p></li>`).join('');
+    <li class="gb-item" style="animation-delay:${k * 40}ms"><header><span>${esc(g.mood)}</span><b>${esc(g.name)}</b><small>${new Date(g.date).toLocaleDateString('ko-KR')}</small>${adminDeleteButton('guestbook', g.id)}</header><p>${esc(g.text)}</p></li>`).join('');
 }
 $('#gbForm').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, data = Object.fromEntries(new FormData(f));
   const r = await fetch('api/guestbook', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-  if (!r.ok) return toast((await r.json().catch(() => ({}))).error || '!');
+  if (!r.ok) return toast((await r.json().catch(() => ({}))).error || '방명록 등록 실패');
+  sfx.chime();
   f.text.value = ''; store.set('gbName', data.name);
-  await loadGuestbook(); buddy.react('guest');
+  loadFlipCommentName();
+  await loadGuestbook(); buddy.react();
 });
 $('#gbForm').name.value = store.get('gbName', '');
 
-/* ============================================================ profile */
-function profileSrc() { const v = store.get('profile', ''); return v && !v.includes('Koala') ? v : 'img/photos/thumb/05-Tulips.jpg'; }
-function setProfile(src) { store.set('profile', src); $$('.profile-src').forEach(i => { i.src = src; }); }
+/* ============================================================ profile & auth */
+const DEFAULT_AVATAR = 'img/photos/thumb/05-Tulips.jpg';
+function profileSrc() {
+  if (currentUser?.avatar) return currentUser.avatar;
+  const v = store.get('profile', '');
+  return v && !v.includes('Koala') ? v : DEFAULT_AVATAR;
+}
+function setProfile(src, persistServer = false) {
+  const next = src || DEFAULT_AVATAR;
+  store.set('profile', next);
+  $$('.profile-src').forEach(i => { i.src = next; });
+  refreshTile('profile');
+  if (persistServer && currentUser) {
+    fetch('api/auth/me', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ avatar: next }),
+    }).then(r => r.ok ? r.json() : null).then(data => {
+      if (data?.user) {
+        currentUser = data.user;
+        window.__aeroUser = currentUser;
+        window.dispatchEvent(new CustomEvent('aero-auth-change', { detail: { user: currentUser } }));
+      }
+    }).catch(() => {});
+  }
+}
 setProfile(profileSrc());
-$('#profilePhoto').addEventListener('click', () => $('#profileInput').click());
-$('#profileInput').addEventListener('change', async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const p = await postPhoto(f); setProfile(p.src); await loadPhotos(); } catch (err) { toast(err.message); }
+
+let editMoodVal = '☀';
+function syncMoodPillsUI(val) {
+  editMoodVal = val || '☀';
+  const pills = $('#profileMoodPills');
+  let activeSvg = '';
+  $$('.mpill', pills).forEach(x => {
+    const on = x.dataset.val === editMoodVal;
+    x.classList.toggle('on', on);
+    if (on) activeSvg = x.innerHTML;
+  });
+  const badge = $('#profileUserMood');
+  if (badge) badge.innerHTML = activeSvg;
+}
+initMoodPills($('#profileMoodPills'), val => syncMoodPillsUI(val));
+
+function showAuthError(msg) {
+  const err = $('#authErr');
+  if (!err) return;
+  if (!msg) {
+    err.hidden = true;
+    err.textContent = '';
+  } else {
+    err.textContent = msg;
+    err.hidden = false;
+  }
+}
+
+function showLoginForm(focus = false) {
+  $('#authLoginForm').hidden = false;
+  $('#authRegForm').hidden = true;
+  showAuthError('');
+  if (focus) setTimeout(() => $('#authLoginPw')?.focus(), 50);
+}
+
+function showRegForm(focus = false) {
+  $('#authRegForm').hidden = false;
+  $('#authLoginForm').hidden = true;
+  showAuthError('');
+  if (focus) setTimeout(() => $('#authRegName')?.focus(), 50);
+}
+
+function requireLogin(message = '프로필 로그인이 필요합니다') {
+  if (currentUser) return true;
+  toast(message);
+  openWin('profile');
+  showLoginForm(true);
+  return false;
+}
+
+/* ---------- admin: approve sign-ups, grant/revoke admin, delete posts ---------- */
+const isAdminUser = () => !!currentUser?.admin;
+
+async function loadAdminList() {
+  if (!isAdminUser()) return;
+  try {
+    const r = await fetch('api/admin/accounts');
+    if (!r.ok) return;
+    renderAdminList((await r.json())?.accounts || []);
+  } catch {}
+}
+
+function adminRow(a, actions) {
+  return `<li class="admin-row">
+    <span class="auth-color-dot" style="background:${userColorHex(a)}"></span>
+    <b>${esc(a.name)}</b>
+    ${a.admin && a.approved ? '<span class="admin-role">관리자</span>' : ''}
+    ${actions}
+  </li>`;
+}
+
+function renderAdminList(accounts) {
+  const pending = accounts.filter(a => !a.approved);
+  const members = accounts.filter(a => a.approved);
+  $('#adminPendingSec').hidden = !pending.length;
+  $('#adminPending').innerHTML = pending.map(a => adminRow(a, `
+      <button type="button" class="w7-btn" data-admin-act="approve" data-admin-id="${esc(a.id)}">승인</button>
+      <button type="button" class="w7-btn" data-admin-act="reject" data-admin-id="${esc(a.id)}">거절</button>`)).join('');
+  $('#adminList').innerHTML = members.map(a => adminRow(a, a.id === currentUser?.id
+    ? '<span class="admin-me">(나)</span>'
+    : `<button type="button" class="w7-btn" data-admin-act="${a.admin ? 'revoke' : 'grant'}" data-admin-id="${esc(a.id)}">${a.admin ? '관리자 해제' : '관리자 지정'}</button>`)).join('');
+}
+
+$('#profileAdminPanel').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-admin-act]');
+  if (!btn) return;
+  const act = btn.dataset.adminAct;
+  const name = btn.closest('.admin-row')?.querySelector('b')?.textContent || '';
+  const ask = {
+    approve: `${name} 프로필의 가입을 승인할까요?`,
+    reject: `${name} 프로필의 가입 신청을 거절(삭제)할까요?`,
+    grant: `${name} 프로필을 관리자로 지정할까요?`,
+    revoke: `${name} 프로필의 관리자 권한을 해제할까요?`,
+  }[act];
+  if (!ask || !confirm(ask)) return;
+  sfx.click();
+  btn.disabled = true;
+  try {
+    const url = 'api/admin/accounts/' + encodeURIComponent(btn.dataset.adminId);
+    const r = act === 'reject'
+      ? await fetch(url, { method: 'DELETE' })
+      : await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(act === 'approve' ? { approved: true } : { admin: act === 'grant' }),
+      });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return toast(data.error || '변경 실패');
+    renderAdminList(data.accounts || []);
+    toast({ approve: '가입을 승인했습니다', reject: '가입 신청을 거절했습니다', grant: '관리자로 지정했습니다', revoke: '관리자 권한을 해제했습니다' }[act]);
+  } catch { toast('변경 실패'); }
+  finally { btn.disabled = false; }
 });
-const mood = $('#mood'); mood.value = store.get('mood', mood.value); mood.addEventListener('change', () => store.set('mood', mood.value));
-{ const intro = $('#intro'), v = store.get('intro'); if (v) intro.textContent = v; intro.addEventListener('input', () => store.set('intro', intro.textContent)); }
+
+// Small × button shown to admins on posts (guestbook, photo comments; PictoChat has its own).
+function adminDeleteButton(kind, ...ids) {
+  if (!isAdminUser()) return '';
+  return `<button type="button" class="admin-del" title="삭제 (관리자)" aria-label="삭제" data-del-kind="${kind}" ${ids.map((id, i) => `data-del-${i}="${esc(id)}"`).join(' ')}>×</button>`;
+}
+
+async function adminDelete(url, label) {
+  if (!confirm(`이 ${label}을(를) 삭제할까요?`)) return false;
+  const r = await fetch(url, { method: 'DELETE' }).catch(() => null);
+  if (!r?.ok) {
+    toast((await r?.json().catch(() => null))?.error || '삭제 실패');
+    return false;
+  }
+  sfx.close();
+  return true;
+}
+
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('.admin-del[data-del-kind]');
+  if (!btn) return;
+  e.stopPropagation();
+  const { delKind, del0, del1 } = btn.dataset;
+  if (delKind === 'guestbook') {
+    if (await adminDelete('api/guestbook/' + encodeURIComponent(del0), '방명록 글')) loadGuestbook();
+  } else if (delKind === 'comment') {
+    if (await adminDelete(`api/photos/${encodeURIComponent(del0)}/comments/${encodeURIComponent(del1)}`, '댓글') && currentPhoto) {
+      renderFlipPanel(currentPhoto, currentPhotoIdx);
+    }
+  }
+});
+
+function setCurrentUser(user) {
+  const prev = currentUser;
+  currentUser = user || null;
+  window.__aeroUser = currentUser;
+
+  const titleEl = $('#profileWinTitle');
+  if (titleEl) titleEl.textContent = currentUser ? `프로필 - ${currentUser.name}` : '프로필 - 게스트';
+
+  $('#profileGuestView').hidden = !!currentUser;
+  $('#profileUserView').hidden = !currentUser;
+  pictoChat.setUser(currentUser);
+
+  if (currentUser) {
+    const col = userColorHex(currentUser);
+    $('#profileUserName').textContent = currentUser.name || '';
+    $('#profileAdminPanel').hidden = !currentUser.admin;
+    syncMiiMaker(currentUser);
+    if (currentUser.admin) loadAdminList();
+    $('#profileColorDot').style.background = col;
+    $('#profileUserBio').textContent = currentUser.bio || '상태 메시지가 없습니다';
+    $('#editName').value = currentUser.name || '';
+    $('#editBio').value = currentUser.bio || '';
+    $('#editPw').value = '';
+    syncMoodPillsUI(currentUser.mood || '☀');
+    setProfile(currentUser.avatar || DEFAULT_AVATAR);
+    $('#gbForm').name.value = currentUser.name || '';
+    flipCommentName.value = currentUser.name || '';
+    tintFlipCommentName();
+    $('#authLoginForm').hidden = true;
+    $('#authRegForm').hidden = true;
+    $('#authLoginPw').value = '';
+    $('#authRegName').value = '';
+    $('#authRegPw').value = '';
+    showAuthError('');
+  } else {
+    setProfile(DEFAULT_AVATAR);
+    $('#profileAdminPanel').hidden = true;
+    $('#adminList').innerHTML = '';
+    $('#adminPending').innerHTML = '';
+  }
+
+  if (currentPhoto) {
+    $('#fpDeleteBtn').hidden = !canDeletePhoto(currentPhoto);
+    $('#fpEditBtn').hidden = !canEditPhoto(currentPhoto);
+    if (!canEditPhoto(currentPhoto)) { $('#fpEditForm').hidden = true; $('#fpCaption').hidden = false; }
+  }
+  // Internet Explorer needs a profile: close it on logout. Admin-only delete buttons follow the role.
+  if (!currentUser && (!wins.ie6?.hidden || minimized.has('ie6'))) closeWin('ie6');
+  if (booted) {
+    loadGuestbook();
+    if (currentPhoto) renderFlipPanel(currentPhoto, currentPhotoIdx);
+  }
+  window.dispatchEvent(new CustomEvent('aero-auth-change', { detail: { user: currentUser } }));
+}
+
+$('#btnShowLogin').addEventListener('click', () => { sfx.click(); showLoginForm(true); });
+$('#btnShowReg').addEventListener('click', () => { sfx.click(); showRegForm(true); });
+
+$('#authLoginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const password = $('#authLoginPw').value;
+  if (!password) return;
+  showAuthError('');
+  try {
+    const r = await fetch('api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.user) {
+      showAuthError(data.error || '비밀번호가 일치하지 않습니다');
+      $('#authLoginPw').select();
+      return;
+    }
+    sfx.chime();
+    setCurrentUser(data.user);
+    toast(`${data.user.name}님 환영합니다`);
+  } catch {
+    showAuthError('로그인 요청에 실패했습니다');
+  }
+});
+
+$('#authRegForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#authRegName').value.trim();
+  const password = $('#authRegPw').value;
+  if (!name || !password) return;
+  showAuthError('');
+  try {
+    const r = await fetch('api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, password }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 202 && data.pending) {
+      sfx.chime();
+      $('#authRegName').value = '';
+      $('#authRegPw').value = '';
+      showLoginForm();
+      showAuthError(data.message || '가입 신청 완료 · 관리자 승인 후 로그인할 수 있습니다');
+      return;
+    }
+    if (!r.ok || !data.user) {
+      showAuthError(data.error || '계정을 만들 수 없습니다');
+      return;
+    }
+    sfx.chime();
+    setCurrentUser(data.user);
+    toast('계정이 생성되었습니다');
+  } catch {
+    showAuthError('계정 생성 요청에 실패했습니다');
+  }
+});
+
+$('#btnLogout').addEventListener('click', async () => {
+  sfx.close();
+  await fetch('api/presence', { method: 'DELETE' }).catch(() => {});
+  try { await fetch('api/auth/logout', { method: 'POST' }); } catch {}
+  setCurrentUser(null);
+  toast('로그아웃되었습니다');
+});
+
+$('#authEditForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!currentUser) return;
+  const payload = {
+    name: $('#editName').value.trim(),
+    bio: $('#editBio').value.trim(),
+    mood: editMoodVal,
+  };
+  const pw = $('#editPw').value;
+  if (pw) payload.password = pw;
+  if (!payload.name) return toast('이름을 입력하세요');
+  try {
+    const r = await fetch('api/auth/me', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.user) return toast(data.error || '저장 실패');
+    sfx.chime();
+    setCurrentUser(data.user);
+    toast('저장 완료');
+  } catch {
+    toast('저장 실패');
+  }
+});
+
+$('#profilePhoto').addEventListener('click', () => {
+  if (!requireLogin()) return;
+  sfx.click();
+  $('#profileInput').click();
+});
+$('#profileInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !requireLogin()) return;
+  try {
+    const p = await postPhoto(f);
+    setProfile(p.thumb || p.src, true);
+    await loadPhotos();
+    toast('프로필 사진 변경');
+  } catch (err) { toast(err.message); }
+});
+
+async function initAuth() {
+  try {
+    const r = await fetch('api/auth/me');
+    if (!r.ok) return setCurrentUser(null);
+    const data = await r.json();
+    setCurrentUser(data?.user || null);
+  } catch {
+    setCurrentUser(null);
+  }
+}
+
 (async () => {
   try {
-    let v = JSON.parse(sessionStorage.getItem('aero.visit') || 'null');
-    if (!v) { v = await (await fetch('api/visit', { method: 'POST' })).json(); sessionStorage.setItem('aero.visit', JSON.stringify(v)); }
+    let v = JSON.parse(sessionStorage.getItem('aero.visit2') || 'null');
+    if (!v) { v = await (await fetch('api/visit', { method: 'POST' })).json(); sessionStorage.setItem('aero.visit2', JSON.stringify(v)); }
     $('#today').textContent = v.today.toLocaleString(); $('#total').textContent = v.total.toLocaleString();
     setMeters(v);
   } catch {}
 })();
+
+/* ============================================================ 접속 중 gadget */
+// Logged-in tabs ping every 30 s (that is what keeps a profile "online"); guests only look.
+const ONLINE_FOLD = 4;          // from 4 profiles on, show 3 and a 펼치기/접기 button
+let onlineExpanded = false;
+let onlineList = [];
+let presenceTimer;
+async function syncPresence(method = currentUser ? 'POST' : 'GET') {
+  try {
+    const r = await fetch('api/presence', { method });
+    if (r.ok) renderOnline((await r.json()).online || []);
+  } catch {}
+}
+function renderOnline(list = onlineList) {
+  onlineList = list;
+  $('#gOnline').classList.toggle('empty', !list.length);
+  const folded = list.length >= ONLINE_FOLD && !onlineExpanded;
+  const shown = folded ? list.slice(0, ONLINE_FOLD - 1) : list;
+  $('#onList').innerHTML = shown.map(u => `<li class="${u.id === currentUser?.id ? 'me' : ''}" title="${esc(u.name)}"><i style="background:${userColorHex(u)}"></i>${esc(u.name)}</li>`).join('');
+  const more = $('#onMore');
+  more.hidden = list.length < ONLINE_FOLD;
+  more.textContent = folded ? `펼치기 ▾ (+${list.length - shown.length})` : '접기 ▴';
+  more.setAttribute('aria-expanded', String(!folded));
+}
+$('#onMore').addEventListener('click', () => {
+  sfx.click();
+  onlineExpanded = !onlineExpanded;
+  renderOnline();
+});
+function startPresence() {
+  clearInterval(presenceTimer);
+  syncPresence();
+  presenceTimer = setInterval(() => syncPresence(), 30_000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPresence(); });
+addEventListener('aero-auth-change', () => startPresence());
+startPresence();
+
+/* ============================================================ D-day gadget */
+// Counts in Korea time with the start day as day 1 (2024-05-26 = D+1), like couple D-day apps.
+const DDAY_START = Date.UTC(2024, 4, 26);
+function updateDday() {
+  const kst = new Date(Date.now() + 9 * 3600_000);
+  const todayUtc = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate());
+  const days = Math.floor((todayUtc - DDAY_START) / 86_400_000) + 1;
+  $('#ddCount').textContent = days.toLocaleString();
+  const next = (Math.floor(days / 100) + 1) * 100;
+  const yearsNext = Math.floor((days - 1) / 365.2425) + 1;
+  const anniv = new Date(DDAY_START); anniv.setUTCFullYear(2024 + yearsNext);
+  const annivDays = Math.floor((anniv - DDAY_START) / 86_400_000) + 1;
+  const [label, target] = annivDays < next ? [`${yearsNext}주년`, annivDays] : [`${next.toLocaleString()}일`, next];
+  const dateOf = n => { const d = new Date(DDAY_START + (n - 1) * 86_400_000); return `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${String(d.getUTCDate()).padStart(2, '0')}`; };
+  $('#ddNext').textContent = `${label}까지 ${target - days}일`;
+  $('#gDday').title = `2024년 5월 26일부터 ${days.toLocaleString()}일째\n${label}: ${dateOf(target)}`;
+}
+updateDday();
+setInterval(updateDday, 60_000);
 
 /* ============================================================ buddy */
 const buddy = createAssistant({
@@ -766,32 +1554,144 @@ const buddy = createAssistant({
   onSelect: id => store.set('assistant', id),
 });
 
+/* ============================================================ Mii Maker (inside #win-profile) */
+let miiDraft = defaultMii('guest');
+function renderMiiMaker() {
+  const preview = $('#miiPreview');
+  if (!preview) return;
+  preview.innerHTML = avatarSVG(currentUser?.id || 'me', { mii: miiDraft });
+  for (const key of ['skin', 'hairColor', 'shirt']) {
+    const box = $(`.mii-swatches[data-mii-swatch="${key}"]`);
+    if (!box) continue;
+    box.querySelectorAll('.mii-sw').forEach((btn, idx) => btn.classList.toggle('on', idx === miiDraft[key]));
+  }
+  for (const key of ['head', 'hair', 'eye', 'brow', 'nose', 'mouth']) {
+    const val = $(`[data-mii-val="${key}"]`);
+    if (val) val.textContent = String((miiDraft[key] ?? 0) + 1);
+  }
+  const g = $('#miiGlasses'), bl = $('#miiBlush');
+  if (g) g.checked = !!miiDraft.glasses;
+  if (bl) bl.checked = !!miiDraft.blush;
+}
+function syncMiiMaker(user) {
+  if (!user) return;
+  miiDraft = user.mii ? { ...defaultMii(user.id), ...user.mii } : defaultMii(user.id);
+  renderMiiMaker();
+}
+(() => {
+  const map = { skin: MII_PALETTES.SKIN, hairColor: MII_PALETTES.HAIR, shirt: MII_PALETTES.SHIRT };
+  for (const [key, colors] of Object.entries(map)) {
+    const box = $(`.mii-swatches[data-mii-swatch="${key}"]`);
+    if (!box) continue;
+    box.innerHTML = colors.map((hex, i) => `<button type="button" class="mii-sw" data-idx="${i}" style="background:${hex}" aria-label="${key} ${i + 1}"></button>`).join('');
+    box.addEventListener('click', e => {
+      const btn = e.target.closest('.mii-sw'); if (!btn) return;
+      sfx.tick();
+      miiDraft[key] = +btn.dataset.idx;
+      renderMiiMaker();
+    });
+  }
+  $$('.mii-step[data-mii-step]').forEach(row => {
+    const key = row.dataset.miiStep;
+    const limit = MII_LIMITS[key] || 1;
+    row.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-dir]'); if (!btn) return;
+      sfx.tick();
+      miiDraft[key] = mod((miiDraft[key] ?? 0) + (+btn.dataset.dir), limit);
+      renderMiiMaker();
+    });
+  });
+  $('#miiGlasses')?.addEventListener('change', e => { sfx.tick(); miiDraft.glasses = e.target.checked; renderMiiMaker(); });
+  $('#miiBlush')?.addEventListener('change', e => { sfx.tick(); miiDraft.blush = e.target.checked; renderMiiMaker(); });
+  $('#miiRandomBtn')?.addEventListener('click', () => {
+    sfx.mii();
+    miiDraft = defaultMii(String(Date.now()) + Math.random());
+    renderMiiMaker();
+  });
+  $('#pzEditMii')?.addEventListener('click', () => {
+    if (!requireLogin('Mii를 꾸미려면 프로필 로그인을 해주세요')) return;
+    sfx.pcClick();
+    syncMiiMaker(currentUser);
+    const modal = $('#miiMaker');
+    if (modal) modal.hidden = !modal.hidden;
+  });
+  $('#miiCloseBtn')?.addEventListener('click', () => {
+    sfx.pcClose();
+    const modal = $('#miiMaker');
+    if (modal) modal.hidden = true;
+  });
+  $('#miiSaveBtn')?.addEventListener('click', async () => {
+    if (!currentUser) return;
+    try {
+      const r = await fetch('api/auth/me', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mii: miiDraft }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.user) return toast(data.error || 'Mii 저장 실패');
+      sfx.pcChime();
+      setCurrentUser(data.user);
+      const modal = $('#miiMaker');
+      if (modal) modal.hidden = true;
+      await loadPlazaFeed();
+      plaza.refresh();
+      toast('Mii가 저장되었습니다');
+    } catch {
+      toast('Mii 저장 실패');
+    }
+  });
+})();
+
 /* ============================================================ 추억 광장 */
+let plazaFeed = [];
+let plazaProfiles = [];
+async function loadPlazaFeed() {
+  const [comments, pcFeed, gb, profData] = await Promise.all([
+    fetch('api/photo-comments').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('api/pictochat-feed').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('api/guestbook').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('api/profiles/mii').then(r => r.ok ? r.json() : { profiles: [] }).catch(() => ({ profiles: [] })),
+  ]);
+  plazaProfiles = Array.isArray(profData?.profiles) ? profData.profiles : [];
+  plazaFeed = [comments, pcFeed, gb].flatMap(x => Array.isArray(x) ? x : []).map(entry => ({
+    name: entry.name,
+    text: entry.text || (entry.drawing ? '그림' : ''),
+    date: entry.date,
+    color: chatColor(entry),
+    photoId: entry.photoId,
+    mood: entry.mood,
+  })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+
 const plaza = createPlaza({
   root: $('#plaza'),
   getPhotos: () => photos,
-  getFriends: () => guests,
-  ownerName: () => (store.get('intro', '') || '').trim().split(/\s+/)[0]?.slice(0, 8) || '나',
-  onPhoto: (i, list) => openViewer(i, false, list),
-  onClose: () => setTimeout(syncShell, 0),
+  getFriends: () => plazaFeed,
+  getProfiles: () => plazaProfiles,
+  getMeId: () => currentUser?.id || '',
+  ownerName: () => currentUser?.name || (store.get('intro', '') || '').trim().split(/\s+/)[0]?.slice(0, 8) || '나',
+  onPhoto: (i, list) => openFlip(i, list, true),
+  onClose: () => { const m = $('#miiMaker'); if (m) m.hidden = true; setTimeout(syncShell, 0); },
 });
 async function openPlaza() {
-  if (!guests.length) await loadGuestbook();
+  sfx.open();
+  await loadPlazaFeed();
   plaza.open(); syncShell();
 }
 
-/* ============================================================ toast */
-let toastTimer = 0;
+/* ============================================================ toast (routed through Kyle/Rover assistant) */
 function toast(title) {
-  const t = $('#toast');
-  $('#toastTitle').textContent = title;
-  t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  if (!title) return;
+  buddy.react();
+  buddy.say(String(title));
 }
 
 /* ============================================================ boot */
 setWallpaper(currentWall().id);
 setPage(store.get('page', 0), { instant: true });
+initAuth();
+startInboxWatch();
 loadPhotos();
 loadGuestbook();
 booted = true;

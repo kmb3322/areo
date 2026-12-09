@@ -1,0 +1,13 @@
+run/
+node_modules/
+*.tmp
+# private runtime data (accounts, sessions, chat, browser profiles)
+data/accounts.json
+data/sessions.json
+data/pictochat.json
+data/pictochat-read.json
+data/pictochat-secret.key
+data/backups/
+data/ie-chromium/
+uploads/
+data/admin-bootstrap.json

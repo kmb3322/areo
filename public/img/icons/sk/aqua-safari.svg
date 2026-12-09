@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="rim" cx="35%" cy="25%" r="75%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="30%" stop-color="#d7dee6"/>
+      <stop offset="65%" stop-color="#8b99a8"/>
+      <stop offset="90%" stop-color="#cfd8e2"/>
+      <stop offset="100%" stop-color="#5d6a78"/>
+    </radialGradient>
+    <radialGradient id="dial" cx="50%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#7ce2ff"/>
+      <stop offset="38%" stop-color="#2196f3"/>
+      <stop offset="78%" stop-color="#0b57b8"/>
+      <stop offset="100%" stop-color="#062c6e"/>
+    </radialGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="redN" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff6b57"/>
+      <stop offset="50%" stop-color="#e52517"/>
+      <stop offset="100%" stop-color="#9e0c05"/>
+    </linearGradient>
+    <linearGradient id="whtN" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#e1e8f0"/>
+      <stop offset="100%" stop-color="#a5b4c4"/>
+    </linearGradient>
+    <filter id="ds" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#001433" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <ellipse cx="64" cy="118" rx="44" ry="6" fill="#000" opacity="0.28"/>
+  <circle cx="64" cy="62" r="56" fill="url(#rim)" stroke="#4c5866" stroke-width="1.6"/>
+  <circle cx="64" cy="62" r="49" fill="url(#dial)" stroke="#073170" stroke-width="1.5"/>
+  <circle cx="64" cy="62" r="46" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+  <!-- compass ticks -->
+  <g stroke="#d9f4ff" stroke-linecap="round" opacity="0.9">
+    <line x1="64" y1="16" x2="64" y2="25" stroke-width="2.4"/>
+    <line x1="64" y1="99" x2="64" y2="108" stroke-width="2.4"/>
+    <line x1="18" y1="62" x2="27" y2="62" stroke-width="2.4"/>
+    <line x1="101" y1="62" x2="110" y2="62" stroke-width="2.4"/>
+    <line x1="31.5" y1="29.5" x2="37" y2="35" stroke-width="1.6"/>
+    <line x1="96.5" y1="29.5" x2="91" y2="35" stroke-width="1.6"/>
+    <line x1="31.5" y1="94.5" x2="37" y2="89" stroke-width="1.6"/>
+    <line x1="96.5" y1="94.5" x2="91" y2="89" stroke-width="1.6"/>
+  </g>
+  <!-- Aqua top glass dome -->
+  <ellipse cx="64" cy="38" rx="40" ry="23" fill="url(#gloss)"/>
+  <!-- Compass needle -->
+  <g filter="url(#ds)" transform="rotate(42 64 62)">
+    <polygon points="64,19 73,62 64,62" fill="url(#redN)"/>
+    <polygon points="64,19 55,62 64,62" fill="#ff7866"/>
+    <polygon points="64,105 73,62 64,62" fill="#c7d3e0"/>
+    <polygon points="64,105 55,62 64,62" fill="url(#whtN)"/>
+    <circle cx="64" cy="62" r="5.2" fill="url(#rim)" stroke="#5b6875" stroke-width="1"/>
+  </g>
+</svg>

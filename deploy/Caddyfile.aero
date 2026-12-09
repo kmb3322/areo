@@ -1,0 +1,11 @@
+# Host Caddy: use this instead of nginx-aero.conf if the host serves studyplanet.app with Caddy.
+# Caddy gets the HTTPS certificate by itself and passes WebSockets (IE screen) through.
+withoutuitsawasteoftime.com, www.withoutuitsawasteoftime.com {
+    encode zstd gzip
+    request_body {
+        max_size 70MB
+    }
+    reverse_proxy 172.19.0.2:8090 {
+        flush_interval -1
+    }
+}

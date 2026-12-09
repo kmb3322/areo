@@ -1,9 +1,17 @@
-// Aero Minihompy server — zero dependencies.
+// Aero Minihompy server.
 // Works behind code-server's /absproxy/<port>/ (prefix kept) and /proxy/<port>/ (prefix stripped).
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const { execFile } = require('child_process');
 const crypto = require('crypto');
+const dns = require('dns');
+const net = require('net');
+const { WebSocketServer } = require('ws');
+const { browserRouter, closeBrowser, attachSocket, findSocketTab } = require('./browser-engine');
+const { authRouter, requireAuth, isAdmin, sanitize, getSessionUser, getAccountById } = require('./auth');
 
 const PORT = Number(process.env.PORT || 8090);
 const ROOT = __dirname;
@@ -11,6 +19,7 @@ const PUB = path.join(ROOT, 'public');
 const UPLOADS = path.join(ROOT, 'uploads');
 const DATA = path.join(ROOT, 'data');
 const MAX_UPLOAD = 25 * 1024 * 1024;
+const MAX_VIDEO_UPLOAD = 60 * 1024 * 1024;
 
 for (const d of [UPLOADS, DATA]) fs.mkdirSync(d, { recursive: true });
 
@@ -19,8 +28,11 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.md': 'text/plain; charset=utf-8',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogg': 'video/ogg', '.mp3': 'audio/mpeg',
 };
 const IMG_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp']);
+const VID_EXT = new Set(['.mp4', '.webm', '.ogg']);
 
 // Built-in album: real Windows 7 sample pictures + Win7 theme / Korea theme wallpapers.
 const BUILTIN_TITLES = {
@@ -29,6 +41,11 @@ const BUILTIN_TITLES = {
   'KR-wp1': '궁궐 처마', 'KR-wp2': '돌하르방', 'KR-wp3': '기암 봉우리', 'KR-wp4': '가을 볏단',
   'KR-wp5': '유채꽃 들판', 'KR-wp6': '연못 정자',
   Img2: '초록 잎', Img7: '붉은 협곡', Img9: '해 질 녘 바다', Img10: '이끼 폭포', Img12: '라벤더 밭',
+};
+
+const BUILTIN_VIDEO_TITLES = {
+  '01-vista-aurora': { title: 'Windows Vista Aurora (에어로 오로라)', artist: 'Aero Visuals', duration: '0:08', thumb: 'img/wall/t-vista.jpg' },
+  '02-betta-aqua': { title: 'Windows 7 Betta Fish Aqua', artist: 'Aero Visuals', duration: '0:08', thumb: 'img/wall/t-7beta-fish.jpg' },
 };
 
 function readJSON(file, fallback) {
@@ -40,6 +57,21 @@ function writeJSON(file, value) {
   fs.renameSync(p + '.tmp', p);
 }
 
+function seedPhotoComments() {
+  return {};
+}
+
+function seedMusic() {
+  return [
+    { id: 'yt-Cz2YCRmDOFk', videoId: 'Cz2YCRmDOFk', title: "wake up! it's 2000s again - frutiger aero", artist: 'nostalgate', duration: '1:38:16', thumb: 'https://i.ytimg.com/vi/Cz2YCRmDOFk/hqdefault.jpg' },
+    { id: 'yt-p10A22MB92A', videoId: 'p10A22MB92A', title: '뇌가 깨끗해지는 프루티거 에어로 플리', artist: 'Frutiger Aero Mix', duration: '52:14', thumb: 'https://i.ytimg.com/vi/p10A22MB92A/hqdefault.jpg' },
+    { id: 'yt-x2NzoLMWAwQ', videoId: 'x2NzoLMWAwQ', title: 'Nintendo Wii — Mii Channel Theme', artist: 'Kazumi Totaka', duration: '3:02', thumb: 'https://i.ytimg.com/vi/x2NzoLMWAwQ/hqdefault.jpg' },
+    { id: 'yt-lttQ47yZ-5A', videoId: 'lttQ47yZ-5A', title: 'Nintendo DSi Shop Theme (Extended)', artist: 'Nintendo Sound', duration: '30:40', thumb: 'https://i.ytimg.com/vi/lttQ47yZ-5A/hqdefault.jpg' },
+    { id: 'yt-6J3kQ2Y5k8c', videoId: '8GW6sLrK40k', title: 'HOME — Resonance (Y2K Synthwave)', artist: 'HOME', duration: '3:32', thumb: 'https://i.ytimg.com/vi/8GW6sLrK40k/hqdefault.jpg' },
+    { id: 'yt-rFZHOHl-L8A', videoId: 'rFZHOHl-L8A', title: 'lofi hip hop radio · beats to relax', artist: 'Lofi Girl', duration: 'LIVE', thumb: 'https://i.ytimg.com/vi/rFZHOHl-L8A/hqdefault.jpg' },
+  ];
+}
+
 function builtinPhotos() {
   const dir = path.join(PUB, 'img', 'photos');
   let files = [];
@@ -48,10 +80,44 @@ function builtinPhotos() {
     const key = f.replace(/^\d+-/, '').replace(/\.[^.]+$/, '');
     return {
       id: 'builtin-' + key, src: 'img/photos/' + f, thumb: 'img/photos/thumb/' + f,
-      title: BUILTIN_TITLES[key] || key, date: new Date(Date.UTC(2009, 9, 22 - i)).toISOString(), builtin: true,
+      title: BUILTIN_TITLES[key] || key,
+      caption: '',
+      date: new Date(Date.UTC(2009, 9, 22 - i, 12, 30)).toISOString(), builtin: true,
     };
   });
 }
+
+function builtinVideos() {
+  const dir = path.join(PUB, 'videos');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => VID_EXT.has(path.extname(f).toLowerCase())).sort(); } catch {}
+  return files.map(f => {
+    const key = f.replace(/\.[^.]+$/, '');
+    const meta = BUILTIN_VIDEO_TITLES[key] || {};
+    return {
+      id: 'bvid-' + key,
+      src: 'videos/' + f,
+      title: meta.title || key,
+      artist: meta.artist || 'Aero Project',
+      duration: meta.duration || '—',
+      thumb: meta.thumb || 'img/wall/t-vista.jpg',
+      builtin: true,
+    };
+  });
+}
+
+function requireAdmin(req, res) {
+  const user = requireAuth(req, res, send);
+  if (!user) return null;
+  if (!isAdmin(user)) {
+    send(res, 403, { error: '관리자만 할 수 있습니다' });
+    return null;
+  }
+  return user;
+}
+
+const presence = new Map();   // accountId → last ping (ms)
+const PRESENCE_TTL = 75_000;
 
 function send(res, code, body, type = 'application/json; charset=utf-8') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -63,12 +129,60 @@ function readBody(req, limit) {
     const chunks = []; let size = 0;
     req.on('data', c => {
       size += c.length;
-      if (size > limit) { reject(Object.assign(new Error('too large'), { code: 413 })); req.destroy(); return; }
+      if (size > limit) {
+        chunks.length = 0;
+        reject(Object.assign(new Error('too large'), { code: 413 }));
+        return;
+      }
       chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+const MAX_PHOTO_BYTES = 1000 * 1000; // strict < 1MB target for stored photos
+
+function runFfmpeg(args) {
+  return new Promise((resolve, reject) => {
+    execFile('ffmpeg', args, { timeout: 25000 }, err => (err ? reject(err) : resolve()));
+  });
+}
+
+// Convert any uploaded image (JPG/PNG/WEBP/GIF/HEIC/AVIF/BMP/TIFF...) to standard RGB JPEG <= 1MB.
+async function normalizePhotoToJpeg(buf) {
+  const tmpId = `aero-img-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  const inPath = path.join(os.tmpdir(), tmpId + '.in');
+  const outPath = path.join(os.tmpdir(), tmpId + '.jpg');
+  fs.writeFileSync(inPath, buf);
+  try {
+    const steps = [
+      [2048, 3],
+      [2048, 6],
+      [1600, 9],
+      [1280, 12],
+      [1024, 15],
+      [800, 20],
+    ];
+    let best = null;
+    for (const [maxDim, q] of steps) {
+      await runFfmpeg([
+        '-y', '-loglevel', 'error',
+        '-i', inPath,
+        '-frames:v', '1',
+        '-vf', `scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease,format=yuvj420p`,
+        '-q:v', String(q),
+        outPath,
+      ]);
+      const out = fs.readFileSync(outPath);
+      if (out.length > 0) best = out;
+      if (out.length > 0 && out.length <= MAX_PHOTO_BYTES) return out;
+    }
+    return best;
+  } finally {
+    try { fs.unlinkSync(inPath); } catch {}
+    try { fs.unlinkSync(outPath); } catch {}
+  }
 }
 
 function sniffImage(buf) {
@@ -79,44 +193,570 @@ function sniffImage(buf) {
   return null;
 }
 
-const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+function sniffVideo(buf) {
+  if (buf.length >= 12 && buf.slice(4, 8).toString() === 'ftyp') return '.mp4';
+  if (buf.length >= 4 && buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return '.webm';
+  if (buf.length >= 4 && buf.slice(0, 4).toString() === 'OggS') return '.ogg';
+  return null;
+}
 
-async function api(req, res, p) {
+// Limits count characters (code points), so an emoji at the limit is never cut in half.
+const cutChars = (s, n) => Array.from(s).slice(0, n).join('');
+const clean = (s, n) => cutChars(String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim(), n);
+const cleanMultiline = (s, n) => cutChars(String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim(), n);
+
+const PICTOCHAT_FILE = 'pictochat.json';
+const MAX_DRAWING = 150000;
+// Nintendo DS firmware favorite colors. Keep the palette and hash in sync with pictochat.js.
+const DS_COLORS = [
+  '#63849c', '#bd4a00', '#ff0018', '#ff8cff', '#ff9400', '#f7e700', '#adff00', '#00ff00',
+  '#00a539', '#4ade8c', '#31bdf7', '#005af7', '#000094', '#8c00d6', '#d600ef', '#ff0094',
+];
+
+function pictoColor(name) {
+  let hash = 2166136261;
+  for (let i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 16777619);
+  return DS_COLORS[(hash ^ (hash >>> 16)) & 15];
+}
+
+function isPictoDrawing(drawing) {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(drawing);
+  if (!match || match[1].length % 4 !== 0) return false;
+  const png = Buffer.from(match[1], 'base64');
+  return png.length >= 57 && sniffImage(png) === '.png'
+    && png.readUInt32BE(8) === 13 && png.toString('ascii', 12, 16) === 'IHDR'
+    && png.subarray(-12).equals(Buffer.from('0000000049454e44ae426082', 'hex'));
+}
+
+// PictoChat: one public room plus secret rooms guarded by a 4-digit PIN.
+// data/pictochat.json = { version: 2, rooms: { id: room }, messages: { id: [msg] } }
+const PUBLIC_ROOM = { id: 'public', name: '공개 방', secret: false, createdAt: '2026-12-09T00:00:00.000Z' };
+const MAX_ROOMS = 40;
+const PIN_RE = /^\d{4}$/;
+
+function readPictoChat() {
+  const data = readJSON(PICTOCHAT_FILE, null);
+  const store = data && data.version === 2 && data.rooms && data.messages
+    ? data : { version: 2, rooms: {}, messages: {} };
+  if (!store.rooms.public) store.rooms.public = { ...PUBLIC_ROOM };
+  return store;
+}
+
+function hashPin(pin, salt) {
+  return crypto.scryptSync(pin, salt, 32).toString('hex');
+}
+
+// Room tokens let a client poll a secret room without resending the PIN.
+// They are bound to the room's PIN hash, so changing the PIN revokes them.
+const ROOM_SECRET_FILE = path.join(DATA, 'pictochat-secret.key');
+let roomSecret;
+try { roomSecret = fs.readFileSync(ROOM_SECRET_FILE); } catch {}
+if (!roomSecret || roomSecret.length < 32) {
+  roomSecret = crypto.randomBytes(32);
+  fs.writeFileSync(ROOM_SECRET_FILE, roomSecret, { mode: 0o600 });
+}
+function roomToken(room) {
+  return crypto.createHmac('sha256', roomSecret).update(room.id + ':' + room.pinHash).digest('base64url');
+}
+function hasRoomAccess(room, token) {
+  if (!room.secret) return true;
+  if (typeof token !== 'string' || !token) return false;
+  const a = Buffer.from(roomToken(room)), b = Buffer.from(token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function roomTokensFromHeader(req) {
+  const map = {};
+  for (const part of String(req.headers['x-room-tokens'] || '').split(',')) {
+    const i = part.indexOf(':');
+    if (i > 0) map[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return map;
+}
+
+// 4 digits are only 10,000 guesses: throttle wrong PINs per client address and room.
+const pinFailures = new Map();
+function pinThrottleKey(req, roomId) {
+  // The last X-Forwarded-For hop is the one added by our own reverse proxy (clients can forge the rest).
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || '';
+  return ip + '|' + roomId;
+}
+function pinLocked(key) {
+  const f = pinFailures.get(key);
+  if (!f) return 0;
+  if (f.until > Date.now()) return Math.ceil((f.until - Date.now()) / 1000);
+  if (f.windowEnd < Date.now()) pinFailures.delete(key);
+  return 0;
+}
+function notePinFailure(key) {
+  const now = Date.now();
+  let f = pinFailures.get(key);
+  if (!f || f.windowEnd < now) f = { count: 0, windowEnd: now + 10 * 60_000, until: 0 };
+  f.count++;
+  if (f.count >= 5) f.until = now + Math.min(15 * 60_000, 30_000 * 2 ** (f.count - 5));
+  pinFailures.set(key, f);
+  if (pinFailures.size > 5000) pinFailures.delete(pinFailures.keys().next().value);
+}
+
+function publicRoomInfo(room, msgs, withPreview) {
+  const last = msgs.length ? msgs[msgs.length - 1] : null;
+  const info = {
+    id: room.id, name: room.name, secret: !!room.secret, createdAt: room.createdAt,
+    count: msgs.length, lastDate: last ? last.date : null, lastId: last ? last.id : null,
+  };
+  if (withPreview && !room.secret && last) {
+    info.lastName = last.name;
+    info.lastFromId = last.fromId;
+    info.lastText = last.text || (last.drawing ? '[그림]' : '');
+  }
+  return info;
+}
+
+const reservedAddresses = new net.BlockList();
+for (const [address, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+  ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 3],
+]) reservedAddresses.addSubnet(address, prefix);
+reservedAddresses.addSubnet('2001::', 23, 'ipv6');
+reservedAddresses.addSubnet('2001:db8::', 32, 'ipv6');
+reservedAddresses.addSubnet('2002::', 16, 'ipv6');
+const globalIpv6 = new net.BlockList();
+globalIpv6.addSubnet('2000::', 3, 'ipv6');
+
+function isPublicAddress(address, family) {
+  if (family === 4) return !reservedAddresses.check(address, 'ipv4');
+  return family === 6 && globalIpv6.check(address, 'ipv6') && !reservedAddresses.check(address, 'ipv6');
+}
+
+function lookupPublic(hostname, options, callback) {
+  dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error);
+    const allowed = addresses.filter(({ address, family }) => isPublicAddress(address, family));
+    if (!allowed.length) return callback(new Error('blocked host'));
+    if (options.all) return callback(null, allowed);
+    callback(null, allowed[0].address, allowed[0].family);
+  });
+}
+
+function fetchRemote(targetUrl, { depth = 0, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (depth > 4) return reject(new Error('too many redirects'));
+    let u;
+    try { u = new URL(targetUrl); } catch { return reject(new Error('invalid url')); }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return reject(new Error('invalid protocol'));
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    const family = net.isIP(host);
+    if ((family && !isPublicAddress(host, family)) || u.username || u.password) return reject(new Error('blocked host'));
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.get(u, {
+      lookup: lookupPublic,
+      signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7',
+      },
+      timeout: 10000,
+    }, r => {
+      if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) {
+        r.resume();
+        try { return resolve(fetchRemote(new URL(r.headers.location, u).href, { depth: depth + 1, signal })); }
+        catch (error) { return reject(error); }
+      }
+      const chunks = []; let total = 0;
+      r.on('data', c => {
+        total += c.length;
+        if (total > 3 * 1024 * 1024) {
+          reject(new Error('page is too large'));
+          r.destroy();
+          return;
+        }
+        chunks.push(c);
+      });
+      r.on('error', reject);
+      r.on('end', () => resolve({
+        status: r.statusCode || 200,
+        finalUrl: u.href,
+        contentType: r.headers['content-type'] || 'text/html; charset=utf-8',
+        body: Buffer.concat(chunks),
+      }));
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+    req.on('error', reject);
+  });
+}
+
+async function searchYouTube(q) {
+  const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+  const r = await fetchRemote(url);
+  const html = r.body.toString('utf8');
+  const m = html.match(/\bytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+  if (r.status !== 200 || !m) throw new Error('YouTube did not return search data');
+  const data = JSON.parse(m[1]);
+  const results = [];
+  const seen = new Set();
+  function walk(node) {
+    if (!node || typeof node !== 'object' || results.length >= 16) return;
+    if (node.videoRenderer && node.videoRenderer.videoId) {
+      const v = node.videoRenderer;
+      const title = v.title?.runs?.map(x => x.text).join('') || v.title?.simpleText || '';
+      const author = v.ownerText?.runs?.map(x => x.text).join('') || '';
+      const duration = v.lengthText?.simpleText || 'LIVE';
+      const views = v.shortViewCountText?.simpleText || v.viewCountText?.simpleText || '';
+      const thumbs = v.thumbnail?.thumbnails || [];
+      const thumb = thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`;
+      if (title && /^[\w-]{11}$/.test(v.videoId) && !seen.has(v.videoId)) {
+        seen.add(v.videoId);
+        results.push({ id: v.videoId, title, author, duration, views, thumb });
+      }
+      return;
+    }
+    if (Array.isArray(node)) { for (const x of node) walk(x); }
+    else { for (const k of Object.keys(node)) walk(node[k]); }
+  }
+  walk(data);
+  return results;
+}
+
+function parseSpotifyInput(input) {
+  const s = String(input || '').trim();
+  let type = '', id = '';
+  const mUrl = s.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|playlist|album|artist|episode|show)\/([a-zA-Z0-9]+)/);
+  const mUri = s.match(/spotify:(track|playlist|album|artist|episode|show):([a-zA-Z0-9]+)/);
+  if (mUrl) { type = mUrl[1]; id = mUrl[2]; }
+  else if (mUri) { type = mUri[1]; id = mUri[2]; }
+  if (!type || !id) return null;
+  return {
+    type, id,
+    uri: `spotify:${type}:${id}`,
+    embedUrl: `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=0`,
+  };
+}
+
+async function api(req, res, p, urlObj) {
+  // Auth & Friends -------------------------------------------------------
+  if (p.startsWith('/api/auth/') || p.startsWith('/api/admin/') || p === '/api/profiles/mii') {
+    if (await authRouter(req, res, p, { send, readBody })) return;
+  }
+
   // Photos ---------------------------------------------------------------
   if (p === '/api/photos' && req.method === 'GET') {
     const uploads = readJSON('photos.json', []);
-    return send(res, 200, [...uploads.slice().reverse(), ...builtinPhotos()]);
+    const metaMap = readJSON('photo-meta.json', {});
+    const commentMap = readJSON('photo-comments.json', seedPhotoComments());
+    const all = [...uploads.slice().reverse(), ...builtinPhotos()].map(item => {
+      const m = metaMap[item.id] || {};
+      const comments = commentMap[item.id] || [];
+      return {
+        ...item,
+        title: m.title || item.title,
+        caption: m.caption !== undefined ? m.caption : (item.caption || ''),
+        commentCount: comments.length,
+      };
+    });
+    return send(res, 200, all);
   }
   if (p === '/api/photos' && req.method === 'POST') {
+    const me = requireAuth(req, res, send);
+    if (!me) return;
     const buf = await readBody(req, MAX_UPLOAD);
-    const ext = sniffImage(buf);
-    if (!ext) return send(res, 415, { error: '이미지 파일(JPG/PNG/GIF/WEBP)만 올릴 수 있어요.' });
+    if (!buf.length) return send(res, 400, { error: '빈 파일입니다' });
+    let jpg;
+    try {
+      jpg = await normalizePhotoToJpeg(buf);
+    } catch {
+      jpg = null;
+    }
+    if (!jpg || !jpg.length) return send(res, 415, { error: '변환할 수 없는 이미지 형식입니다' });
     const id = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
-    fs.writeFileSync(path.join(UPLOADS, id + ext), buf);
-    let title = 'untitled';
+    fs.writeFileSync(path.join(UPLOADS, id + '.jpg'), jpg);
+    let title = '새 사진';
     try { title = decodeURIComponent(req.headers['x-title'] || '') || title; } catch {}
-    const entry = { id, src: 'uploads/' + id + ext, title: clean(title, 60) || '새 사진', date: new Date().toISOString() };
+    const entry = { id, src: 'uploads/' + id + '.jpg', title: clean(title, 60) || '새 사진', caption: '', date: new Date().toISOString(), ownerId: me.id, ownerName: me.name };
     const list = readJSON('photos.json', []); list.push(entry); writeJSON('photos.json', list);
+    return send(res, 201, entry);
+  }
+  const photoMetaMatch = p.match(/^\/api\/photos\/([a-zA-Z0-9_-]+)\/meta$/);
+  if (photoMetaMatch && (req.method === 'PATCH' || req.method === 'POST')) {
+    const me = requireAuth(req, res, send);
+    if (!me) return;
+    const owned = readJSON('photos.json', []).find(x => x.id === photoMetaMatch[1]);
+    if (owned?.ownerId && owned.ownerId !== me.id) return send(res, 403, { error: '내가 올린 사진만 편집할 수 있습니다' });
+    let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
+    const id = photoMetaMatch[1];
+    const map = readJSON('photo-meta.json', {});
+    const cur = map[id] || {};
+    if (body.title !== undefined) cur.title = clean(body.title, 60) || cur.title || '새 사진';
+    if (body.caption !== undefined) cur.caption = cleanMultiline(body.caption, 400);
+    map[id] = cur;
+    writeJSON('photo-meta.json', map);
+    return send(res, 200, { id, ...cur });
+  }
+  if (p === '/api/photo-comments' && req.method === 'GET') {
+    const map = readJSON('photo-comments.json', seedPhotoComments());
+    const comments = Object.entries(map).flatMap(([photoId, list]) => list.map(c => ({
+      id: c.id, photoId, name: c.name, color: c.color || pictoColor(c.name), text: c.text, date: c.date,
+    })));
+    comments.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+    return send(res, 200, comments.slice(0, 60));
+  }
+  const photoCommentDel = p.match(/^\/api\/photos\/([a-zA-Z0-9_-]+)\/comments\/([a-zA-Z0-9_-]+)$/);
+  if (photoCommentDel && req.method === 'DELETE') {
+    if (!requireAdmin(req, res)) return;
+    const map = readJSON('photo-comments.json', seedPhotoComments());
+    const list = map[photoCommentDel[1]] || [];
+    if (!list.some(c => c.id === photoCommentDel[2])) return send(res, 404, { error: '댓글을 찾을 수 없습니다' });
+    map[photoCommentDel[1]] = list.filter(c => c.id !== photoCommentDel[2]);
+    writeJSON('photo-comments.json', map);
+    return send(res, 200, { ok: true });
+  }
+  const photoCommentsMatch = p.match(/^\/api\/photos\/([a-zA-Z0-9_-]+)\/comments$/);
+  if (photoCommentsMatch && req.method === 'GET') {
+    const id = photoCommentsMatch[1];
+    const map = readJSON('photo-comments.json', seedPhotoComments());
+    return send(res, 200, (map[id] || []).map(c => ({ ...c, color: c.color || pictoColor(c.name) })).reverse());
+  }
+  if (photoCommentsMatch && req.method === 'POST') {
+    let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
+    const id = photoCommentsMatch[1];
+    const name = clean(body.name, 20), text = cleanMultiline(body.text, 300);
+    if (!name || !text) return send(res, 400, { error: '이름과 댓글 필요' });
+    const map = readJSON('photo-comments.json', seedPhotoComments());
+    const list = map[id] || [];
+    const entry = { id: Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), name, color: pictoColor(name), text, date: new Date().toISOString() };
+    list.push(entry);
+    map[id] = list.slice(-100);
+    writeJSON('photo-comments.json', map);
     return send(res, 201, entry);
   }
   const del = p.match(/^\/api\/photos\/([a-z0-9]+)$/);
   if (del && req.method === 'DELETE') {
+    const me = requireAuth(req, res, send);
+    if (!me) return;
     const list = readJSON('photos.json', []);
     const hit = list.find(x => x.id === del[1]);
     if (!hit) return send(res, 404, { error: 'not found' });
+    // Only the uploading profile may delete (older uploads have no owner).
+    if (hit.ownerId && hit.ownerId !== me.id) return send(res, 403, { error: '내가 올린 사진만 삭제할 수 있습니다' });
     try { fs.unlinkSync(path.join(ROOT, hit.src)); } catch {}
     writeJSON('photos.json', list.filter(x => x !== hit));
     return send(res, 200, { ok: true });
+  }
+
+  // Videos (WMP 11) ------------------------------------------------------
+  if (p === '/api/videos' && req.method === 'GET') {
+    const uploads = readJSON('videos.json', []);
+    return send(res, 200, [...uploads.slice().reverse(), ...builtinVideos()]);
+  }
+  if (p === '/api/videos' && req.method === 'POST') {
+    if (!requireAuth(req, res, send)) return;
+    const buf = await readBody(req, MAX_VIDEO_UPLOAD);
+    const ext = sniffVideo(buf);
+    if (!ext) return send(res, 415, { error: '지원 형식: MP4, WEBM, OGG' });
+    const id = 'vid' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+    fs.writeFileSync(path.join(UPLOADS, id + ext), buf);
+    let title = '새 동영상';
+    try { title = decodeURIComponent(req.headers['x-title'] || '') || title; } catch {}
+    const entry = { id, src: 'uploads/' + id + ext, title: clean(title, 80) || '새 동영상', artist: '내 영상', duration: '—', thumb: 'img/wall/t-vista.jpg', date: new Date().toISOString() };
+    const list = readJSON('videos.json', []); list.push(entry); writeJSON('videos.json', list);
+    return send(res, 201, entry);
+  }
+  const delVid = p.match(/^\/api\/videos\/([a-z0-9]+)$/);
+  if (delVid && req.method === 'DELETE') {
+    if (!requireAuth(req, res, send)) return;
+    const list = readJSON('videos.json', []);
+    const hit = list.find(x => x.id === delVid[1]);
+    if (!hit) return send(res, 404, { error: 'not found' });
+    try { fs.unlinkSync(path.join(ROOT, hit.src)); } catch {}
+    writeJSON('videos.json', list.filter(x => x !== hit));
+    return send(res, 200, { ok: true });
+  }
+
+  // YouTube Search -------------------------------------------------------
+  if (p === '/api/youtube/search' && req.method === 'GET') {
+    const q = clean(urlObj.searchParams.get('q') || '', 100);
+    if (!q) return send(res, 400, { error: '검색어 필요' });
+    try {
+      const items = await searchYouTube(q);
+      return send(res, 200, { q, items });
+    } catch {
+      return send(res, 502, { error: 'YouTube 검색 실패', items: [] });
+    }
+  }
+
+  // YouTube Music Library (iOS 6 Music Center) ---------------------------
+  if (p === '/api/music' && req.method === 'GET') {
+    return send(res, 200, readJSON('music.json', seedMusic()));
+  }
+  if (p === '/api/music' && req.method === 'POST') {
+    if (!requireAuth(req, res, send)) return;
+    let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
+    const videoId = String(body?.videoId ?? body?.id ?? '').trim();
+    if (!/^[\w-]{11}$/.test(videoId)) return send(res, 400, { error: '잘못된 YouTube 영상 ID' });
+    const list = readJSON('music.json', seedMusic());
+    const existing = list.find(x => x.videoId === videoId);
+    if (existing) return send(res, 200, existing);
+    const entry = {
+      id: 'yt-' + videoId,
+      videoId,
+      title: clean(body.title, 90) || 'YouTube Track',
+      artist: clean(body.artist, 50) || 'YouTube',
+      duration: clean(body.duration, 16) || '—',
+      thumb: clean(body.thumb, 300) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      date: new Date().toISOString(),
+    };
+    list.unshift(entry);
+    writeJSON('music.json', list.slice(0, 60));
+    return send(res, 201, entry);
+  }
+  const delMusic = p.match(/^\/api\/music\/([a-zA-Z0-9_-]+)$/);
+  if (delMusic && req.method === 'DELETE') {
+    if (!requireAuth(req, res, send)) return;
+    const list = readJSON('music.json', seedMusic());
+    writeJSON('music.json', list.filter(x => x.id !== delMusic[1]));
+    return send(res, 200, { ok: true });
+  }
+
+  // PictoChat (public room + PIN-locked secret rooms, no login needed) ----
+  if (p === '/api/pictochat' || p.startsWith('/api/pictochat/')) {
+    const me = getSessionUser(req);
+
+    if (p === '/api/pictochat/rooms' && req.method === 'GET') {
+      const store = readPictoChat();
+      const tokens = roomTokensFromHeader(req);
+      const rooms = Object.values(store.rooms)
+        .map(room => {
+          const msgs = Array.isArray(store.messages[room.id]) ? store.messages[room.id] : [];
+          const info = publicRoomInfo(room, msgs, hasRoomAccess(room, tokens[room.id]));
+          if (room.secret) info.unlocked = hasRoomAccess(room, tokens[room.id]);
+          return info;
+        })
+        .sort((a, b) => (a.secret - b.secret) || String(a.createdAt).localeCompare(String(b.createdAt)));
+      return send(res, 200, { me: me ? sanitize(me) : null, rooms });
+    }
+
+    if (p === '/api/pictochat/rooms' && req.method === 'POST') {
+      let body; try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { return send(res, 400, { error: '잘못된 JSON' }); }
+      const pin = String(body?.pin ?? '');
+      if (!PIN_RE.test(pin)) return send(res, 400, { error: '비밀번호는 숫자 4자리입니다' });
+      const store = readPictoChat();
+      const secretRooms = Object.values(store.rooms).filter(r => r.secret);
+      if (secretRooms.length >= MAX_ROOMS) return send(res, 409, { error: '방을 더 만들 수 없습니다' });
+      let n = secretRooms.length + 1;
+      while (secretRooms.some(r => r.name === '비밀방 ' + n)) n++;
+      const name = clean(body?.name, 16) || '비밀방 ' + n;
+      const salt = crypto.randomBytes(16).toString('hex');
+      const room = {
+        id: 's' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
+        name, secret: true, salt, pinHash: hashPin(pin, salt), createdAt: new Date().toISOString(),
+      };
+      store.rooms[room.id] = room;
+      store.messages[room.id] = [];
+      writeJSON(PICTOCHAT_FILE, store);
+      return send(res, 201, { room: publicRoomInfo(room, [], true), token: roomToken(room) });
+    }
+
+    const roomMatch = p.match(/^\/api\/pictochat\/rooms\/([a-z0-9]+)(?:\/(unlock|messages)(?:\/([a-f0-9-]{36}))?)?$/);
+    if (!roomMatch) return send(res, 404, { error: 'unknown pictochat endpoint' });
+    const [, roomId, action, messageId] = roomMatch;
+    const store = readPictoChat();
+    const room = store.rooms[roomId];
+    if (!room) return send(res, 404, { error: '방을 찾을 수 없습니다' });
+
+    if (action === 'unlock' && req.method === 'POST') {
+      if (!room.secret) return send(res, 200, { token: '' });
+      const key = pinThrottleKey(req, room.id);
+      const wait = pinLocked(key);
+      if (wait) return send(res, 429, { error: `잠시 후 다시 시도하세요 (${wait}초)` });
+      let body; try { body = JSON.parse((await readBody(req, 1024)).toString('utf8')); } catch { return send(res, 400, { error: '잘못된 JSON' }); }
+      const pin = String(body?.pin ?? '');
+      const ok = PIN_RE.test(pin) && crypto.timingSafeEqual(Buffer.from(hashPin(pin, room.salt), 'hex'), Buffer.from(room.pinHash, 'hex'));
+      if (!ok) {
+        notePinFailure(key);
+        return send(res, 403, { error: '비밀번호가 틀렸습니다' });
+      }
+      pinFailures.delete(key);
+      return send(res, 200, { token: roomToken(room) });
+    }
+
+    if (action !== 'messages') return send(res, 404, { error: 'unknown pictochat endpoint' });
+    if (!hasRoomAccess(room, req.headers['x-room-token'])) return send(res, 403, { error: '비밀번호가 필요합니다', locked: true });
+    const msgs = Array.isArray(store.messages[room.id]) ? store.messages[room.id] : [];
+
+    // Admins delete messages in rooms they can open (secret rooms still need the PIN).
+    if (messageId) {
+      if (req.method !== 'DELETE') return send(res, 405, { error: 'method not allowed' });
+      if (!requireAdmin(req, res)) return;
+      if (!msgs.some(m => m.id === messageId)) return send(res, 404, { error: '메시지를 찾을 수 없습니다' });
+      store.messages[room.id] = msgs.filter(m => m.id !== messageId);
+      writeJSON(PICTOCHAT_FILE, store);
+      return send(res, 200, { ok: true });
+    }
+
+    if (req.method === 'GET') {
+      return send(res, 200, { room: publicRoomInfo(room, msgs, true), messages: msgs });
+    }
+
+    if (req.method === 'POST') {
+      let body;
+      try {
+        body = JSON.parse((await readBody(req, 160 * 1024)).toString('utf8'));
+      } catch (error) {
+        return error.code === 413
+          ? send(res, 413, { error: '전송 용량 초과' })
+          : send(res, 400, { error: '잘못된 JSON' });
+      }
+      const text = typeof body?.text === 'string' ? cleanMultiline(body.text, 180) : '';
+      const drawing = body?.drawing ?? '';
+      if (typeof drawing !== 'string') return send(res, 400, { error: '잘못된 그림' });
+      if (drawing.length > MAX_DRAWING) return send(res, 413, { error: '그림 용량 초과' });
+      if (drawing && !isPictoDrawing(drawing)) return send(res, 400, { error: 'PNG 그림 필요' });
+      if (!text && !drawing) return send(res, 400, { error: '메시지 또는 그림 필요' });
+      let author;
+      if (me) {
+        const colorIndex = Number.isInteger(me.colorIndex) ? ((me.colorIndex % 16) + 16) % 16 : 0;
+        // Any display name is allowed; an empty one falls back to the profile name.
+        author = { fromId: me.id, name: clean(body?.name, 10) || me.name, colorIndex, color: DS_COLORS[colorIndex] };
+      } else {
+        const name = clean(body?.name, 10);
+        if (!name) return send(res, 400, { error: '닉네임을 입력하세요' });
+        const guestId = String(body?.clientId || '').replace(/[^a-z0-9]/gi, '').slice(0, 24);
+        const color = pictoColor(name);
+        author = { fromId: guestId ? 'g_' + guestId : '', name, colorIndex: DS_COLORS.indexOf(color), color };
+      }
+      const message = { id: crypto.randomUUID(), room: room.id, ...author, text, drawing, date: new Date().toISOString() };
+      const fresh = readPictoChat();
+      const prev = Array.isArray(fresh.messages[room.id]) ? fresh.messages[room.id] : [];
+      fresh.messages[room.id] = [...prev, message].slice(-200);
+      writeJSON(PICTOCHAT_FILE, fresh);
+      return send(res, 201, { message });
+    }
+    return send(res, 405, { error: 'method not allowed' });
+  }
+
+  // Public-room text for the 추억 광장 feed (no drawings, no secret rooms).
+  if (p === '/api/pictochat-feed' && req.method === 'GET') {
+    const msgs = readPictoChat().messages.public || [];
+    return send(res, 200, msgs.slice(-40).map(m => ({ name: m.name, color: m.color, text: m.text || (m.drawing ? '그림' : ''), date: m.date })));
   }
 
   // Guestbook ------------------------------------------------------------
   if (p === '/api/guestbook' && req.method === 'GET') {
     return send(res, 200, readJSON('guestbook.json', seedGuestbook()).slice().reverse());
   }
+  const gbDel = p.match(/^\/api\/guestbook\/([a-zA-Z0-9_-]+)$/);
+  if (gbDel && req.method === 'DELETE') {
+    if (!requireAdmin(req, res)) return;
+    const list = readJSON('guestbook.json', seedGuestbook());
+    if (!list.some(g => g.id === gbDel[1])) return send(res, 404, { error: '글을 찾을 수 없습니다' });
+    writeJSON('guestbook.json', list.filter(g => g.id !== gbDel[1]));
+    return send(res, 200, { ok: true });
+  }
   if (p === '/api/guestbook' && req.method === 'POST') {
     let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
-    const name = clean(body.name, 20), text = clean(body.text, 500);
-    if (!name || !text) return send(res, 400, { error: '이름과 내용을 입력해 주세요.' });
+    const name = clean(body.name, 20), text = cleanMultiline(body.text, 500);
+    if (!name || !text) return send(res, 400, { error: '이름과 내용 필요' });
     const list = readJSON('guestbook.json', seedGuestbook());
     const entry = { id: Date.now().toString(36), name, text, mood: clean(body.mood, 4) || '☁', date: new Date().toISOString() };
     list.push(entry); writeJSON('guestbook.json', list);
@@ -130,7 +770,7 @@ async function api(req, res, p) {
   if (p === '/api/ilchon' && req.method === 'POST') {
     let body; try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
     const name = clean(body.name, 12), text = clean(body.text, 60);
-    if (!name || !text) return send(res, 400, { error: '이름과 내용을 입력해 주세요.' });
+    if (!name || !text) return send(res, 400, { error: '이름과 내용 필요' });
     const list = readJSON('ilchon.json', seedIlchon());
     const entry = { id: Date.now().toString(36), name, text, date: new Date().toISOString() };
     list.push(entry); writeJSON('ilchon.json', list.slice(-200));
@@ -138,46 +778,115 @@ async function api(req, res, p) {
   }
 
   // Visitor counter -----------------------------------------------------
+  // "접속 중" gadget: logged-in profiles with the site open. Clients ping every 30 s; a profile
+  // drops off 75 s after its last ping (closed tab, sleeping phone) or at once on logout.
+  if (p === '/api/presence') {
+    const me = getSessionUser(req);
+    const now = Date.now();
+    if (me && req.method === 'POST') presence.set(me.id, now);
+    if (me && req.method === 'DELETE') presence.delete(me.id);
+    for (const [id, seen] of presence) if (now - seen > PRESENCE_TTL) presence.delete(id);
+    const online = [...presence.keys()].map(getAccountById).filter(Boolean)
+      .map(a => { const { id, name, colorIndex } = sanitize(a); return { id, name, colorIndex }; })
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    return send(res, 200, { online });
+  }
+
+  // Visitor counter, Cyworld style: TODAY = distinct visitors since midnight (Korea time),
+  // TOTAL grows by one per visitor per day. A visitor is a random id kept in a cookie, so
+  // reloads, new tabs and repeat visits the same day are not counted again.
   if (p === '/api/visit' && req.method === 'POST') {
-    const v = readJSON('visits.json', { total: 2847, today: 0, day: '' });
-    const day = new Date().toISOString().slice(0, 10);
-    if (v.day !== day) { v.day = day; v.today = 0; }
-    v.today++; v.total++; writeJSON('visits.json', v);
-    return send(res, 200, v);
+    const v = readJSON('visits.json', { total: 0, today: 0, day: '' });
+    const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    if (v.day !== day) { v.day = day; v.today = 0; v.seen = []; }
+    if (!Array.isArray(v.seen)) v.seen = [];
+    let vid = /(?:^|;\s*)aero_vid=([a-f0-9]{32})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+    if (!vid) {
+      vid = crypto.randomBytes(16).toString('hex');
+      const secure = (req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
+      res.setHeader('Set-Cookie', `aero_vid=${vid}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}`);
+    }
+    const key = crypto.createHash('sha256').update(vid).digest('hex').slice(0, 16);
+    if (!v.seen.includes(key)) {
+      if (v.seen.length < 20000) v.seen.push(key);
+      v.today++; v.total++;
+      writeJSON('visits.json', v);
+    }
+    return send(res, 200, { total: v.total, today: v.today, day: v.day });
   }
   return send(res, 404, { error: 'unknown api' });
 }
 
 function seedIlchon() {
-  return [
-    { id: 'i1', name: '하늘소', text: '비스타 감성 최고 ✦', date: '2009-10-20T10:00:00Z' },
-    { id: 'i2', name: '초록잎', text: '사진 넘기는 거 중독됨 ㅋㅋ', date: '2009-10-21T10:00:00Z' },
-    { id: 'i3', name: '물방울', text: '홈피 배경 너무 상쾌해요 💧', date: '2009-10-22T10:00:00Z' },
-  ];
+  return [];
 }
 
 function seedGuestbook() {
-  return [
-    { id: 'g1', name: '하늘소', text: '사진첩 넘기는 거 진짜 바람 부는 것 같다 ㅋㅋ 일촌 신청하고 가요~', mood: '☀', date: '2009-10-22T09:12:00Z' },
-    { id: 'g2', name: '물방울', text: '배경 완전 비스타 감성… 투명한 창 너무 예쁘다 💧', mood: '💧', date: '2009-10-24T13:40:00Z' },
-    { id: 'g3', name: '초록잎', text: '오늘 Today 1등! 다음에 또 놀러올게요 🌿', mood: '🌿', date: '2009-10-25T21:05:00Z' },
-  ];
+  return [];
 }
 
 function serveFile(res, file, req) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'Not found', 'text/plain');
-    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const ext = path.extname(file).toLowerCase();
+    const type = MIME[ext] || 'application/octet-stream';
     const etag = `"${st.size}-${st.mtimeMs}"`;
+
+    // Support HTTP Range for video/audio streaming
+    const range = req.headers.range;
+    if (range && (ext === '.mp4' || ext === '.webm' || ext === '.ogg' || ext === '.mp3')) {
+      const m = range.match(/^bytes=(\d*)-(\d*)$/);
+      if (m && (m[1] || m[2])) {
+        const start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
+        const end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+        if (start > end || start >= st.size) {
+          res.writeHead(416, { 'Content-Range': `bytes */${st.size}` });
+          return res.end();
+        }
+        res.writeHead(206, {
+          'Content-Range': `bytes ${start}-${end}/${st.size}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': end - start + 1,
+          'Content-Type': type,
+        });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(file, { start, end }).pipe(res);
+      }
+    }
+
     if (req.headers['if-none-match'] === etag) { res.writeHead(304); return res.end(); }
-    const isAsset = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(file);
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, ETag: etag,
-      'Cache-Control': isAsset ? 'public, max-age=86400' : 'no-cache' });
+    const isAsset = /\.(jpg|jpeg|png|gif|webp|svg|mp4|webm|ogg|woff2?|ttf)$/i.test(file);
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Length': st.size,
+      'Accept-Ranges': 'bytes',
+      ETag: etag,
+      'Cache-Control': isAsset ? 'public, max-age=86400' : 'no-cache',
+    });
+    if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
   });
 }
 
+// ---- crawlers -------------------------------------------------------------------
+// Private hobby site: no search indexing anywhere, and AI scrapers are refused outright
+// (robots.txt asks politely; the User-Agent check stops the ones that ignore it).
+const AI_BOTS = [
+  'GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai',
+  'Claude-Web', 'Google-Extended', 'Google-CloudVertexBot', 'GoogleOther', 'CCBot', 'PerplexityBot',
+  'Perplexity-User', 'Bytespider', 'Applebot-Extended', 'meta-externalagent', 'meta-externalfetcher',
+  'FacebookBot', 'Amazonbot', 'cohere-ai', 'cohere-training-data-crawler', 'Diffbot', 'ImagesiftBot',
+  'Omgilibot', 'Omgili', 'YouBot', 'AI2Bot', 'Ai2Bot-Dolma', 'DuckAssistBot', 'MistralAI-User',
+  'PetalBot', 'Timpibot', 'VelenPublicWebCrawler', 'Webzio-Extended', 'Kangaroo Bot', 'img2dataset',
+  'Scrapy', 'TikTokSpider', 'PanguBot', 'SemrushBot-OCOB', 'Brightbot', 'QualifiedBot', 'iaskspider',
+];
+const AI_BOT_RE = new RegExp(AI_BOTS.map(b => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+const ROBOTS_TXT = AI_BOTS.map(b => `User-agent: ${b}\nDisallow: /\n`).join('\n')
+  // Search engines may fetch pages only to read the noindex header; nothing gets listed.
+  + '\nUser-agent: *\nAllow: /\n';
+
 const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai');
   try {
     const url = new URL(req.url, 'http://x');
     let p = decodeURIComponent(url.pathname);
@@ -187,7 +896,22 @@ const server = http.createServer(async (req, res) => {
       if (!m[1]) { res.writeHead(301, { Location: url.pathname + '/' + url.search }); return res.end(); }
       p = m[1];
     }
-    if (p.startsWith('/api/')) return await api(req, res, p);
+    if (p === '/robots.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      return res.end(ROBOTS_TXT);
+    }
+    if (AI_BOT_RE.test(req.headers['user-agent'] || '')) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('AI crawlers are not allowed on this site.');
+    }
+    // Internet Explorer (remote Chromium on this server) needs an approved profile.
+    if (p === '/api/browser' || p.startsWith('/api/browser/')) {
+      const user = requireAuth(req, res, send);
+      if (!user) return;
+      return await browserRouter(req, res, p, { send, readBody, accountId: user.id });
+    }
+    if (p === '/api/health') return send(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+    if (p.startsWith('/api/')) return await api(req, res, p, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain');
     if (p === '/') p = '/index.html';
     const base = p.startsWith('/uploads/') ? ROOT : PUB;
@@ -195,8 +919,49 @@ const server = http.createServer(async (req, res) => {
     if (!file.startsWith(base + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
     serveFile(res, file, req);
   } catch (e) {
-    send(res, e.code === 413 ? 413 : 500, { error: e.code === 413 ? '파일이 너무 커요 (최대 25MB)' : 'server error' });
+    send(res, e.code === 413 ? 413 : 500, { error: e.code === 413 ? '파일 용량 초과' : '서버 오류' });
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => console.log(`Aero minihompy on :${PORT}`));
+// Long-lived service: keep idle keep-alive sockets short and log instead of dying on stray rejections.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 70_000;
+server.requestTimeout = 0; // SSE streams (IE compatibility mode) stay open
+process.on('unhandledRejection', error => console.error(new Date().toISOString(), 'unhandledRejection', error));
+
+// IE screen/input channel: /api/browser/tabs/<id>/ws (also behind /absproxy/<port>/).
+const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 512 * 1024 });
+server.on('upgrade', (req, socket, head) => {
+  const reject = (code, text) => {
+    socket.end(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  };
+  try {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const m = p.match(/^\/(?:abs)?proxy\/\d+(\/.*)?$/);
+    if (m) p = m[1] || '/';
+    const match = p.match(/^\/api\/browser\/tabs\/([^/]+)\/ws$/);
+    if (!match) return reject(404, 'Not Found');
+    const user = getSessionUser(req);
+    if (!user) return reject(401, 'Unauthorized');
+    const tab = findSocketTab(match[1], user.id);
+    if (!tab) return reject(404, 'Not Found');
+    wss.handleUpgrade(req, socket, head, ws => attachSocket(tab, ws));
+  } catch {
+    reject(400, 'Bad Request');
+  }
+});
+
+server.listen(PORT, process.env.HOST || '0.0.0.0', () => {
+  console.log(`Aero minihompy on :${PORT}`);
+});
+
+server.once('close', () => {
+  void closeBrowser().catch(error => console.error('Chromium shutdown failed', error));
+});
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.once(signal, () => {
+    server.close();
+    void closeBrowser().catch(error => console.error('Chromium shutdown failed', error))
+      .finally(() => process.exit(code));
+  });
+}

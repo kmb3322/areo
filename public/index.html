@@ -2,12 +2,16 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b3a73">
 <title>새로운 시작</title>
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="img/favicon-64.png">
+<link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500&family=Open+Sans:wght@300;400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+KR:wght@300;400;500;600&family=Open+Sans:wght@300;400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/aero.css">
 </head>
 <body>
@@ -32,7 +36,7 @@
         <button class="pivot-h" role="tab" data-page="1">바탕화면</button>
       </div>
     </nav>
-    <time class="mc-clock glow" id="mcClock"></time>
+    <time class="mc-clock glow" id="mcClock"><span class="mc-clock-time" id="mcClockTime"></span><span class="mc-clock-date" id="mcClockDate"></span></time>
   </header>
 
   <div class="pages" id="pages">
@@ -47,6 +51,7 @@
 
   <!-- ============ page 1 · 바탕화면 (Aero desktop) ============ -->
   <section class="page page-desk" id="pageDesk" role="tabpanel">
+    <div class="desk-scroll">
     <div class="desk-icons" id="deskIcons"></div>
 
     <aside class="sidebar" id="sidebar">
@@ -61,7 +66,6 @@
           <circle cx="60" cy="60" r="56" fill="url(#gcRim)"/>
           <circle cx="60" cy="60" r="48" fill="url(#gcFace)" stroke="#7d8996"/>
           <g id="gcTicks"></g>
-          <text x="60" y="84" text-anchor="middle" font-size="7" fill="#7a8794" font-family="Segoe UI, sans-serif" letter-spacing="1">AERO</text>
           <line id="gcH" x1="60" y1="60" x2="60" y2="34" stroke="#1d2b39" stroke-width="4.2" stroke-linecap="round"/>
           <line id="gcM" x1="60" y1="60" x2="60" y2="20" stroke="#1d2b39" stroke-width="2.8" stroke-linecap="round"/>
           <line id="gcS" x1="60" y1="68" x2="60" y2="18" stroke="#d6371c" stroke-width="1.2" stroke-linecap="round"/>
@@ -74,69 +78,636 @@
         <div class="meter"><span class="meter-dial"><i id="needleToday"></i></span><b id="gToday">0</b><small>TODAY</small></div>
         <div class="meter"><span class="meter-dial"><i id="needleTotal"></i></span><b id="gTotal">0</b><small>TOTAL</small></div>
       </div>
+      <div class="gadget g-online" id="gOnline" title="지금 접속 중인 프로필">
+        <div class="on-head"><span class="on-led" aria-hidden="true"></span>접속 중</div>
+        <ul class="on-list" id="onList"></ul>
+        <button type="button" class="on-more" id="onMore" hidden></button>
+      </div>
+      <div class="gadget g-dday" id="gDday" title="2024년 5월 26일부터">
+        <div class="dd-top"><span class="dd-heart" aria-hidden="true">♥</span>2024.05.26</div>
+        <div class="dd-num"><small>D+</small><b id="ddCount">0</b></div>
+        <div class="dd-sub" id="ddNext"></div>
+      </div>
     </aside>
+    </div>
 
-    <!-- windows open on the desktop -->
-  <section class="window" id="win-photos" data-app="photos" style="--w:1000px;--h:660px" hidden>
-    <header class="titlebar"><span class="tb-icon ico-album"></span><span class="tb-title">photos</span>
-      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
-    <div class="win-body">
-      <div class="cmdbar">
-        <button class="cmd" id="btnUpload" aria-label="upload"><span class="ci ico-up"></span></button>
-        <button class="cmd" id="btnFlip" aria-label="flip 3d"><span class="ci ico-flip"></span></button>
-        <button class="cmd" id="btnShow" aria-label="slide show"><span class="ci ico-play"></span></button>
-        <span class="cmd-sep"></span><span class="cmd-count" id="photoCount"></span>
-        <input type="file" id="fileInput" accept="image/*" multiple hidden>
+    <!-- ============ Windows on Desktop ============ -->
+    <section class="window" id="win-photos" data-app="photos" style="--w:1000px;--h:660px" hidden>
+      <header class="titlebar"><span class="tb-icon ico-album"></span><span class="tb-title">사진 폴더</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body">
+        <div class="cmdbar">
+          <button class="cmd" id="btnUpload" title="사진 올리기" aria-label="upload"><span class="ci ico-up"></span></button>
+          <button class="cmd" id="btnFlip" title="사진" aria-label="사진"><span class="ci ico-flip"></span></button>
+          <button class="cmd" id="btnShow" title="슬라이드 쇼" aria-label="slide show"><span class="ci ico-play"></span></button>
+          <span class="cmd-sep"></span><span class="cmd-count" id="photoCount"></span>
+          <input type="file" id="fileInput" accept="image/*" multiple hidden>
+        </div>
+        <div class="dropzone" id="dropzone"><div class="thumb-grid" id="thumbGrid"></div><div class="drop-hint"><span class="drop-ico"></span></div></div>
       </div>
-      <div class="dropzone" id="dropzone"><div class="thumb-grid" id="thumbGrid"></div><div class="drop-hint"><span class="drop-ico"></span></div></div>
-    </div>
-  </section>
+    </section>
 
-  <section class="window" id="win-guest" data-app="guest" style="--w:720px;--h:640px" hidden>
-    <header class="titlebar"><span class="tb-icon ico-guest"></span><span class="tb-title">guestbook</span>
-      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
-    <div class="win-body pane">
-      <form class="gb-form" id="gbForm">
-        <select name="mood" class="w7-combo" aria-label="mood"><option>☀</option><option>💧</option><option>🌿</option><option>☁</option><option>⚡</option></select>
-        <input name="name" class="w7-text" placeholder="name" maxlength="20" required autocomplete="nickname">
-        <textarea name="text" class="w7-text" maxlength="500" required aria-label="message"></textarea>
-        <button class="w7-btn default">OK</button>
-      </form>
-      <ul class="gb-list" id="gbList"></ul>
-    </div>
-  </section>
+    <!-- ============ Music Center (iOS 6 Pre-Flat Album View + Cover Flow + YouTube Music) ============ -->
+    <section class="window win-music" id="win-music" data-app="music" style="--w:860px;--h:640px" hidden>
+      <header class="titlebar"><span class="tb-icon ico-music"></span><span class="tb-title">음악</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body ios-music-body">
+        <header class="ios-navbar">
+          <div class="ios-nav-brand">
+            <span class="tb-icon ico-music"></span>
+            <b>음악</b>
+          </div>
+          <div class="ios-seg" role="tablist">
+            <button type="button" class="ios-tab on" data-tab="albums">앨범</button>
+            <button type="button" class="ios-tab" data-tab="search">YouTube</button>
+          </div>
+        </header>
 
-  <section class="window" id="win-profile" data-app="profile" style="--w:560px;--h:auto" hidden>
-    <header class="titlebar"><span class="tb-icon ico-hompy"></span><span class="tb-title">profile</span>
-      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
-    <div class="win-body pane profile">
-      <button class="profile-photo" id="profilePhoto" aria-label="change picture"><img class="profile-src" src="img/photos/thumb/05-Tulips.jpg" alt=""></button>
-      <input type="file" id="profileInput" accept="image/*" hidden>
-      <div class="profile-side">
-        <div class="counter"><span>TODAY <b id="today">0</b></span><span>TOTAL <b id="total">0</b></span></div>
-        <select id="mood" class="w7-combo" aria-label="mood"><option>☀</option><option>💧</option><option>🌿</option><option>☁</option><option>⚡</option></select>
-        <p class="intro" id="intro" contenteditable="true" spellcheck="false"></p>
+        <!-- Panel 1: Classic iOS 5/6 Cover Flow + Glossy Album Shelf Grid -->
+        <div class="ios-panel ios-albums-panel" data-panel="albums">
+          <div class="ios-cf-wrap">
+            <div class="ios-cf-stage" id="iosCoverflow"></div>
+          </div>
+          <div class="ios-shelf-head">
+            <span>앨범</span>
+          </div>
+          <div class="ios-album-grid" id="iosAlbumGrid"></div>
+        </div>
+
+        <!-- Panel 2: YouTube Music Search & Import -->
+        <div class="ios-panel ios-search-panel" data-panel="search" hidden>
+          <form class="ios-yt-form" id="iosYtForm">
+            <input id="iosYtQuery" class="ios-search-in" placeholder="검색">
+            <button type="submit" class="aero-pill blue">검색</button>
+          </form>
+          <div class="ios-yt-chips" id="iosYtChips">
+            <button type="button" data-q="frutiger aero music">Frutiger Aero</button>
+            <button type="button" data-q="nintendo wii dsi plaza music">Wii / DSi OST</button>
+            <button type="button" data-q="2000s korean pop hits">2000s K-Pop</button>
+            <button type="button" data-q="japanese city pop playlist">City Pop</button>
+            <button type="button" data-q="chill lofi beats">Lo-Fi Chill</button>
+          </div>
+          <div class="ios-yt-results" id="iosYtResults"></div>
+        </div>
+
+        <!-- Collapsible YouTube Video Drawer (keeps real YouTube playback working reliably) -->
+        <div class="ios-player-drawer" id="iosPlayerDrawer">
+          <iframe id="iosYtPlayer" title="YouTube Music Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+        </div>
+
+        <!-- Classic iOS 6 Brushed-Metal Now Playing Transport Dock -->
+        <footer class="ios-now-dock">
+          <div class="ios-seek-row">
+            <span class="ios-time" id="iosElapsed">0:00</span>
+            <input type="range" id="iosSeek" class="ios-seek" min="0" max="1" value="0" aria-label="재생 위치">
+            <span class="ios-time" id="iosTotal">0:00</span>
+          </div>
+          <div class="ios-dock-main">
+            <div class="ios-np-meta">
+              <img id="iosNpCover" class="ios-np-art" src="img/photos/thumb/05-Tulips.jpg" alt="">
+              <div class="ios-np-txt">
+                <b id="iosNpTitle">재생 중 아님</b>
+                <small id="iosNpArtist"></small>
+              </div>
+            </div>
+            <div class="ios-np-ctl">
+              <button type="button" class="ios-ctl-btn" id="iosPrev" title="이전 곡" aria-label="이전 곡"></button>
+              <button type="button" class="ios-ctl-btn play" id="iosPlay" title="재생/일시정지" aria-label="재생/일시정지"></button>
+              <button type="button" class="ios-ctl-btn" id="iosNext" title="다음 곡" aria-label="다음 곡"></button>
+            </div>
+            <div class="ios-np-right">
+              <button type="button" class="ios-vid-btn" id="iosVideoToggle" title="영상">영상</button>
+            </div>
+          </div>
+        </footer>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="window" id="win-backgrounds" data-app="backgrounds" style="--w:760px;--h:auto" hidden>
-    <header class="titlebar"><span class="tb-icon ico-wall"></span><span class="tb-title">backgrounds</span>
-      <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
-    <div class="win-body pane">
-      <div class="wall-grid" id="wallGrid"></div>
-      <div class="dlg-foot">
-        <label class="w7-check"><input type="checkbox" id="bubbleToggle" checked><span class="box"></span><span class="bub-ico"></span></label>
-        <label class="w7-check"><input type="checkbox" id="waveToggle" checked><span class="box"></span><span class="wave-ico"></span></label>
-        <button class="w7-btn default" data-act="close">OK</button>
+    <!-- ============ Classic iOS 3–5 YouTube App ============ -->
+    <section class="window win-youtube" id="win-youtube" data-app="youtube" style="--w:920px;--h:640px" hidden>
+      <header class="titlebar"><span class="tb-icon ico-youtube"></span><span class="tb-title">YouTube</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body yt-body">
+        <header class="yt-topbar">
+          <div class="yt-brand" aria-label="YouTube">
+            <span class="yt-word-you">You</span><span class="yt-word-tube">Tube</span>
+          </div>
+          <form class="yt-search-form" id="ytSearchForm">
+            <input type="search" id="ytQuery" class="yt-search-in" placeholder="검색 또는 YouTube URL" autocomplete="off" spellcheck="false">
+            <button type="submit" class="yt-search-btn">검색</button>
+          </form>
+          <div class="yt-cats" role="tablist" aria-label="카테고리">
+            <button type="button" class="yt-cat-tab on" data-cat="featured">추천</button>
+            <button type="button" class="yt-cat-tab" data-cat="aero">Frutiger Aero</button>
+            <button type="button" class="yt-cat-tab" data-cat="y2k">2000년대</button>
+            <button type="button" class="yt-cat-tab" data-cat="game">게임 OST</button>
+          </div>
+        </header>
+
+        <div class="yt-split">
+          <div class="yt-left">
+            <div class="yt-stage" id="ytStage">
+              <div class="yt-idle" id="ytIdle">
+                <span class="yt-idle-ico ico-youtube"></span>
+                <b>YouTube</b>
+              </div>
+            </div>
+            <div class="yt-now-bar">
+              <div class="yt-now-text">
+                <b id="ytNowTitle">YouTube</b>
+                <small id="ytNowAuthor"></small>
+              </div>
+              <span class="yt-now-dur" id="ytNowDur"></span>
+            </div>
+          </div>
+          <aside class="yt-right">
+            <div class="yt-list-head">
+              <span>재생 목록</span>
+              <span class="yt-count" id="ytCount"></span>
+            </div>
+            <div class="yt-list" id="ytList"></div>
+          </aside>
+        </div>
+
+        <footer class="yt-deck">
+          <div class="yt-transport">
+            <button type="button" class="yt-tbtn" id="ytPrev" title="이전 영상" aria-label="이전 영상"></button>
+            <button type="button" class="yt-tbtn play" id="ytPlay" title="재생/일시정지" aria-label="재생/일시정지"></button>
+            <button type="button" class="yt-tbtn" id="ytNext" title="다음 영상" aria-label="다음 영상"></button>
+          </div>
+          <div class="yt-scrub-wrap">
+            <span class="yt-time" id="ytElapsed">0:00</span>
+            <input type="range" id="ytSeek" class="yt-seek" min="0" max="1" value="0" aria-label="재생 위치">
+            <span class="yt-time" id="ytTotal">0:00</span>
+          </div>
+          <div class="yt-vol-wrap">
+            <button type="button" class="yt-mute" id="ytMute" title="음소거" aria-label="음소거"></button>
+            <input type="range" id="ytVol" class="yt-vol" min="0" max="100" value="85" aria-label="볼륨">
+          </div>
+        </footer>
       </div>
-    </div>
-  </section>
+    </section>
+
+    <!-- ============ Windows Media Player 11 (Vista) ============ -->
+    <section class="window win-wmp" id="win-wmp" data-app="wmp" style="--w:940px;--h:650px" hidden>
+      <header class="titlebar wmp-titlebar"><span class="tb-icon ico-wmp"></span><span class="tb-title">Windows Media Player</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body wmp-body">
+        <nav class="wmp-topbar">
+          <div class="wmp-nav">
+            <button type="button" class="wmp-nav-btn on" data-pane="now">지금 재생 중</button>
+            <button type="button" class="wmp-nav-btn" data-pane="library">라이브러리</button>
+            <button type="button" class="wmp-nav-btn" data-pane="youtube">YouTube</button>
+          </div>
+          <div class="wmp-top-actions">
+            <button type="button" class="wmp-mini-btn" id="wmpVizBtn" title="시각화">시각화</button>
+            <button type="button" class="wmp-mini-btn" id="wmpUploadBtn" title="추가">추가</button>
+            <input type="file" id="wmpFileInput" accept="video/mp4,video/webm,video/ogg" hidden>
+          </div>
+        </nav>
+
+        <div class="wmp-main">
+          <!-- Now Playing stage -->
+          <div class="wmp-pane wmp-stage-pane" data-pane="now">
+            <div class="wmp-screen">
+              <video id="wmpVideo" playsinline hidden></video>
+              <iframe id="wmpYt" title="YouTube Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen hidden></iframe>
+              <canvas id="wmpViz" hidden></canvas>
+              <div class="wmp-idle" id="wmpIdle">
+                <img src="img/icons/orig/vista-wmp.png" alt="" class="wmp-idle-ico">
+                <h3>Windows Media Player</h3>
+              </div>
+            </div>
+          </div>
+
+          <!-- Project Videos Library -->
+          <div class="wmp-pane wmp-lib-pane" data-pane="library" hidden>
+            <div class="wmp-pane-head">
+              <b>라이브러리</b>
+              <span>MP4 · WEBM · OGG</span>
+            </div>
+            <div class="wmp-local-grid" id="wmpLocalList"></div>
+          </div>
+
+          <!-- YouTube Search -->
+          <div class="wmp-pane wmp-yt-pane" data-pane="youtube" hidden>
+            <form class="wmp-yt-form" id="wmpYtForm">
+              <input id="wmpYtQuery" class="wmp-search-in" placeholder="검색">
+              <button type="submit" class="aero-pill blue">검색</button>
+            </form>
+            <div class="wmp-yt-chips" id="wmpYtChips">
+              <button type="button" data-q="frutiger aero playlist">Frutiger Aero</button>
+              <button type="button" data-q="windows vista dreamscene">Vista DreamScene</button>
+              <button type="button" data-q="nintendo dsi wii menu music">Wii / DSi 감성</button>
+              <button type="button" data-q="y2k cyber aesthetic mv">Y2K MV</button>
+              <button type="button" data-q="playstation 3 xmb ambience">PS3 XMB</button>
+            </div>
+            <div class="wmp-yt-results" id="wmpYtResults"></div>
+          </div>
+        </div>
+
+        <!-- Iconic Vista WMP 11 Glass Transport Bar -->
+        <footer class="wmp-transport">
+          <div class="wmp-seek-row">
+            <input type="range" id="wmpSeek" class="wmp-range" min="0" max="1000" value="0" aria-label="재생 위치">
+          </div>
+          <div class="wmp-controls-row">
+            <div class="wmp-now-info">
+              <b id="wmpNowTitle">Windows Media Player</b>
+              <small id="wmpNowSub"></small>
+            </div>
+            <div class="wmp-btns">
+              <button type="button" class="wmp-pill" id="wmpStop" title="정지" aria-label="정지"></button>
+              <button type="button" class="wmp-pill" id="wmpPrev" title="이전" aria-label="이전"></button>
+              <button type="button" class="wmp-orb" id="wmpPlay" title="재생/일시정지" aria-label="재생/일시정지"><i></i></button>
+              <button type="button" class="wmp-pill" id="wmpNext" title="다음" aria-label="다음"></button>
+            </div>
+            <div class="wmp-right-ctl">
+              <span class="wmp-time" id="wmpTime">0:00 / 0:00</span>
+              <button type="button" class="wmp-mute" id="wmpMute" title="음소거" aria-label="음소거"></button>
+              <input type="range" id="wmpVol" class="wmp-vol" min="0" max="100" value="85" aria-label="볼륨">
+            </div>
+          </div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ============ Internet Explorer 6 ============ -->
+    <section class="window win-ie6" id="win-ie6" data-app="ie6" style="--w:1040px;--h:700px" hidden>
+      <header class="titlebar ie-titlebar"><span class="tb-icon ico-ie6"></span><span class="tb-title" id="ieTitle">Microsoft Internet Explorer</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body ie-body">
+        <div class="ie-menurow">
+          <nav class="ie-menubar" id="ieMenubar" aria-label="menu">
+            <button type="button" class="ie-menu" data-menu="file" aria-expanded="false">파일(<u>F</u>)</button>
+            <button type="button" class="ie-menu" data-menu="edit" aria-expanded="false">편집(<u>E</u>)</button>
+            <button type="button" class="ie-menu" data-menu="view" aria-expanded="false">보기(<u>V</u>)</button>
+            <button type="button" class="ie-menu" data-menu="fav" aria-expanded="false">즐겨찾기(<u>A</u>)</button>
+            <button type="button" class="ie-menu" data-menu="tools" aria-expanded="false">도구(<u>T</u>)</button>
+            <button type="button" class="ie-menu" data-menu="help" aria-expanded="false">도움말(<u>H</u>)</button>
+          </nav>
+          <div class="ie-dropdown" id="ieDropdown" role="menu" hidden></div>
+          <div class="ie-throbber" id="ieThrobber" aria-hidden="true"><i class="ie-orb"></i></div>
+        </div>
+        <div class="ie-toolbar">
+          <button type="button" class="ie-tbtn ie-nav" id="ieBack" title="뒤로"><span class="ie-gbtn ie-g-back"></span><span class="ie-lbl">뒤로</span><span class="ie-drop"></span></button>
+          <button type="button" class="ie-tbtn ie-nav" id="ieFwd" title="앞으로"><span class="ie-gbtn ie-g-fwd"></span><span class="ie-drop"></span></button>
+          <span class="ie-sep"></span>
+          <button type="button" class="ie-tbtn" id="ieStop" title="중지"><span class="ie-ti ie-i-stop"></span><span class="ie-lbl">중지</span></button>
+          <button type="button" class="ie-tbtn" id="ieReload" title="새로 고침"><span class="ie-ti ie-i-reload"></span><span class="ie-lbl">새로 고침</span></button>
+          <button type="button" class="ie-tbtn" id="ieHome" title="홈"><span class="ie-ti ie-i-home"></span><span class="ie-lbl">홈</span></button>
+          <button type="button" class="ie-tbtn" id="ieNewTabBtn" title="새 탭"><span class="ie-ti ie-i-tab"></span><span class="ie-lbl">새 탭</span></button>
+        </div>
+        <div class="ie-addrbar">
+          <label class="ie-bar-lbl" for="ieUrl">주소(<u>D</u>)</label>
+          <form class="ie-url-form" id="ieUrlForm">
+            <span class="ie-url-box"><span class="ie-url-ico ico-ie6"></span><input id="ieUrl" class="ie-url-in" placeholder="URL" autocomplete="off" spellcheck="false"><span class="ie-url-dd"></span></span>
+            <button type="submit" class="ie-go" id="ieGo" title="이동"><span class="ie-go-arrow"></span><span>이동</span></button>
+          </form>
+        </div>
+        <div class="ie-linksbar">
+          <span class="ie-bar-lbl">연결</span>
+          <div class="ie-links" id="ieLinks"></div>
+        </div>
+        <div class="ie-tabbar">
+          <div class="ie-tabs" id="ieTabs" role="tablist" aria-label="탭"></div>
+          <button type="button" class="ie-new-tab" id="ieNewTab" title="새 탭">+</button>
+        </div>
+        <div class="ie-view" id="ieView">
+          <canvas class="ie-screen" id="ieScreen" tabindex="0" aria-label="웹 페이지"></canvas>
+          <iframe class="ie-frame" id="ieFrame" hidden sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals" referrerpolicy="no-referrer"></iframe>
+          <div class="ie-sb ie-sb-v" id="ieSbV" hidden>
+            <button type="button" class="ie-sb-btn up" aria-label="위로 스크롤">▲</button>
+            <div class="ie-sb-track"><div class="ie-sb-thumb"></div></div>
+            <button type="button" class="ie-sb-btn dn" aria-label="아래로 스크롤">▼</button>
+          </div>
+          <div class="ie-sb ie-sb-h" id="ieSbH" hidden>
+            <button type="button" class="ie-sb-btn lt" aria-label="왼쪽으로 스크롤">◀</button>
+            <div class="ie-sb-track"><div class="ie-sb-thumb"></div></div>
+            <button type="button" class="ie-sb-btn rt" aria-label="오른쪽으로 스크롤">▶</button>
+          </div>
+          <textarea class="ie-ime" id="ieIme" aria-label="입력" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <div class="ie-start" id="ieStart">
+            <main class="ie-sp">
+              <header class="ie-sp-head">
+                <span class="ie-sp-logo ico-ie6"></span>
+                <h1>Internet Explorer 시작 페이지</h1>
+                <span class="ie-sp-date">about:home</span>
+              </header>
+              <nav class="ie-sp-nav">
+                <a href="https://m.naver.com/" data-url="https://m.naver.com/" target="_blank" rel="noopener">네이버</a>
+                <a href="https://www.google.com/" data-url="https://www.google.com/" target="_blank" rel="noopener">Google</a>
+                <a href="https://ko.wikipedia.org/" data-url="https://ko.wikipedia.org/" target="_blank" rel="noopener">위키백과</a>
+                <a href="https://www.youtube.com/" data-url="https://www.youtube.com/" target="_blank" rel="noopener">YouTube</a>
+                <a href="https://news.ycombinator.com/" data-url="https://news.ycombinator.com/" target="_blank" rel="noopener">뉴스</a>
+              </nav>
+              <form class="ie-sp-search" id="ieStartSearch" action="https://www.google.com/search" target="_blank">
+                <label for="ieStartQ">웹 검색</label>
+                <input id="ieStartQ" name="q" type="text" autocomplete="off" spellcheck="false">
+                <button type="submit">검색</button>
+              </form>
+              <div class="ie-sp-cols">
+                <section class="ie-sp-box">
+                  <h2>즐겨찾기</h2>
+                  <ul class="ie-sp-list">
+                    <li><a href="https://en.wikipedia.org/wiki/Frutiger_Aero" data-url="https://en.wikipedia.org/wiki/Frutiger_Aero" target="_blank" rel="noopener">Frutiger Aero</a></li>
+                    <li><a href="https://frutigeraeroarchive.org/" data-url="https://frutigeraeroarchive.org/" target="_blank" rel="noopener">Frutiger Aero Archive</a></li>
+                    <li><a href="https://en.wikipedia.org/wiki/Windows_Vista" data-url="https://en.wikipedia.org/wiki/Windows_Vista" target="_blank" rel="noopener">Windows Vista</a></li>
+                    <li><a href="https://en.wikipedia.org/wiki/Nintendo_DSi" data-url="https://en.wikipedia.org/wiki/Nintendo_DSi" target="_blank" rel="noopener">Nintendo DSi</a></li>
+                    <li><a href="https://example.com/" data-url="https://example.com/" target="_blank" rel="noopener">Example</a></li>
+                  </ul>
+                </section>
+                <section class="ie-sp-box">
+                  <h2>자주 가는 사이트</h2>
+                  <ul class="ie-sp-grid">
+                    <li><a href="https://m.naver.com/" data-url="https://m.naver.com/" target="_blank" rel="noopener">네이버</a></li>
+                    <li><a href="https://www.daum.net/" data-url="https://www.daum.net/" target="_blank" rel="noopener">다음</a></li>
+                    <li><a href="https://www.google.com/" data-url="https://www.google.com/" target="_blank" rel="noopener">Google</a></li>
+                    <li><a href="https://www.youtube.com/" data-url="https://www.youtube.com/" target="_blank" rel="noopener">YouTube</a></li>
+                    <li><a href="https://ko.wikipedia.org/" data-url="https://ko.wikipedia.org/" target="_blank" rel="noopener">위키백과</a></li>
+                    <li><a href="https://github.com/" data-url="https://github.com/" target="_blank" rel="noopener">GitHub</a></li>
+                    <li><a href="https://archive.org/" data-url="https://archive.org/" target="_blank" rel="noopener">Internet Archive</a></li>
+                    <li><a href="https://www.reddit.com/" data-url="https://www.reddit.com/" target="_blank" rel="noopener">Reddit</a></li>
+                  </ul>
+                </section>
+              </div>
+              <footer class="ie-sp-foot">홈 페이지를 바꾸려면 도구(T) &gt; 인터넷 옵션을 선택하십시오.</footer>
+            </main>
+          </div>
+        </div>
+        <footer class="ie-statusbar">
+          <span class="ie-st-main"><span class="ie-st-ico ico-ie6"></span><span id="ieStatus">완료</span></span>
+          <span class="ie-st-cell ie-prog-wrap"><div id="ieProg"></div></span>
+          <span class="ie-st-cell ie-st-blank"></span>
+          <span class="ie-st-cell ie-st-zone"><i class="ie-zone-ico" aria-hidden="true"></i>인터넷</span>
+          <div class="ie-resize-grip" id="ieResizeGrip" aria-hidden="true"></div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ============ PictoChat ============ -->
+    <section class="window win-pictochat" id="win-pictochat" data-app="pictochat" style="--w:520px;--h:680px" hidden>
+      <header class="titlebar"><span class="tb-icon ico-pictochat"></span><span class="tb-title" id="pcWinTitle">PictoChat</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body pc-body">
+        <!-- Step 1: room picker (public room + PIN-locked secret rooms) -->
+        <div class="pc-lobby" id="pcLobby">
+          <div class="pc-top-screen pc-lobby-screen">
+            <div class="pc-head">
+              <span class="pc-logo"><svg class="pc-sig" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 8h2v3H1zM4 6h2v5H4zM7 4h2v7H7zM10 2h2v9h-2z" fill="currentColor"/></svg>PICTOCHAT</span>
+              <span class="pc-lobby-title">들어갈 방을 고르세요</span>
+              <button type="button" class="pc-head-btn" id="pcLobbyRefresh" title="새로 고침">새로고침</button>
+            </div>
+            <div class="pc-lobby-list" id="pcLobbyList"></div>
+          </div>
+          <div class="pc-hinge"><span class="pc-hinge-mid"></span><span class="pc-hinge-cam" aria-hidden="true"></span><span class="pc-hinge-led" aria-hidden="true"></span></div>
+          <div class="pc-bot-screen pc-lobby-foot">
+            <div class="pc-strip">
+              <span class="pc-color-dot" id="pcLobbyMyDot"></span>
+              <input id="pcNick" class="pc-nick" maxlength="10" placeholder="닉네임" autocomplete="nickname" aria-label="닉네임">
+              <button type="button" class="pc-head-btn" id="pcNewRoomBtn">+ 비밀방</button>
+            </div>
+            <form class="pc-pin-panel" id="pcPinPanel" hidden>
+              <div class="pc-pin-title" id="pcPinTitle"></div>
+              <input id="pcPinRoomName" class="pc-nick pc-pin-room" maxlength="16" placeholder="방 이름 (비우면 자동)" autocomplete="off" hidden>
+              <div class="pc-pin-row">
+                <div class="pc-pin-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <input id="pcPinInput" class="pc-pin-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="비밀번호 4자리">
+              </div>
+              <div class="pc-keypad" id="pcKeypad">
+                <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+                <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+                <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+                <button type="button" data-key="del" aria-label="지우기">←</button><button type="button" data-key="0">0</button><button type="button" data-key="ok" class="pc-key-ok">OK</button>
+              </div>
+              <div class="pc-pin-foot">
+                <span class="pc-pin-err" id="pcPinErr" role="alert"></span>
+                <button type="button" class="pc-head-btn" id="pcPinCancel">취소</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Step 2: Dual-LCD PictoChat room -->
+        <div class="pc-room-view" id="pcRoomView" hidden>
+          <div class="pc-top-screen">
+            <div class="pc-head">
+              <button type="button" class="pc-back-btn" id="pcBackLobby">◀ 목록</button>
+              <span class="pc-peer-dot" id="pcPeerDot"></span>
+              <span class="pc-peer-name" id="pcPeerName"></span>
+              <span class="pc-count" id="pcCount"></span>
+              <span class="pc-logo pc-logo-room" aria-hidden="true"><svg class="pc-sig" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 8h2v3H1zM4 6h2v5H4zM7 4h2v7H7zM10 2h2v9h-2z" fill="currentColor"/></svg><span>PICTOCHAT</span></span>
+            </div>
+            <div class="pc-feed-row">
+              <div class="pc-scroll">
+                <button type="button" class="pc-sbtn" id="pcScrollUp" aria-label="up"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M7 3h2v1H7zM6 4h4v1H6zM5 5h2v1H5zM9 5h2v1H9zM4 6h2v1H4zM10 6h2v1H10zM7 8h2v1H7zM6 9h4v1H6zM5 10h2v1H5zM9 10h2v1H9zM4 11h2v1H4zM10 11h2v1H10z" fill="currentColor"/></svg></button>
+                <button type="button" class="pc-sbtn" id="pcScrollDown" aria-label="down"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M4 3h2v1H4zM10 3h2v1H10zM5 4h2v1H5zM9 4h2v1H9zM6 5h4v1H6zM7 6h2v1H7zM4 8h2v1H4zM10 8h2v1H10zM5 9h2v1H5zM9 9h2v1H9zM6 10h4v1H6zM7 11h2v1H7z" fill="currentColor"/></svg></button>
+              </div>
+              <div class="pc-feed" id="pcFeed"></div>
+            </div>
+          </div>
+          <div class="pc-hinge"><span class="pc-hinge-mid"></span><span class="pc-hinge-cam" aria-hidden="true"></span><span class="pc-hinge-led" aria-hidden="true"></span></div>
+          <div class="pc-bot-screen">
+            <div class="pc-strip">
+              <span class="pc-color-dot" id="pcColorDot"></span>
+              <span class="pc-my-name" id="pcMyName"></span>
+              <div class="pc-stamps" id="pcStamps">
+                <button type="button" data-stamp="♥">♥</button>
+                <button type="button" data-stamp="★">★</button>
+                <button type="button" data-stamp="♪">♪</button>
+                <button type="button" data-stamp="☀">☀</button>
+                <button type="button" data-stamp="☺">☺</button>
+                <button type="button" data-stamp="!?">!?</button>
+                <button type="button" class="pc-preset-btn" id="pcPresetBtn" aria-expanded="false" aria-controls="pcPresetPanel" title="도트 프리셋" aria-label="도트 프리셋"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path class="pc-ico-face" d="M5 2h6v1H5zM3 3h10v1H3zM2 4h12v8H2zM3 12h10v1H3zM5 13h6v1H5z" fill="#fff"/><path d="M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v1H2zM13 3h1v1h-1zM1 4h1v8H1zM14 4h1v8h-1zM2 12h1v1H2zM13 12h1v1h-1zM3 13h2v1H3zM11 13h2v1h-2zM5 14h6v1H5zM4 4h2v3H4zM10 4h2v3h-2zM5 9h1v1H5zM10 9h1v1h-1zM6 10h4v1H6z" fill="currentColor"/><path class="pc-ico-blush" d="M3 8h2v1H3zM11 8h2v1h-2z" fill="#f2849e"/></svg></button>
+              </div>
+            </div>
+            <div class="pc-preset-panel" id="pcPresetPanel" hidden>
+              <div class="pc-preset-sec">도트 <small>누르면 그림판에 찍혀요</small></div>
+              <div class="pc-preset-dots" id="pcPresetDots"></div>
+            </div>
+            <div class="pc-color-panel" id="pcColorPanel" hidden>
+              <div class="pc-preset-sec">펜 색상 <small>선택하면 펜에 바로 적용돼요</small></div>
+              <div class="pc-color-grid" id="pcColorSwatches"></div>
+              <label class="pc-color-custom">
+                <span>직접 선택</span>
+                <input type="color" id="pcPenColorInput" value="#000000" aria-label="직접 색상 선택">
+                <code id="pcPenColorHex">#000000</code>
+              </label>
+            </div>
+            <div class="pc-touch-row">
+              <div class="pc-tools">
+                <button type="button" class="pc-tool on" id="pcToolPen" title="펜" aria-label="pen"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M13 1h3v1H13zM12 2h1v1H12zM15 2h1v1H15zM11 3h1v1H11zM14 3h1v1H14zM10 4h1v1H10zM13 4h1v1H13zM9 5h1v1H9zM12 5h1v1H12zM8 6h1v1H8zM11 6h1v1H11zM7 7h1v1H7zM10 7h1v1H10zM6 8h1v1H6zM9 8h1v1H9zM5 9h1v1H5zM8 9h1v1H8zM4 10h1v1H4zM7 10h1v1H7zM3 11h1v1H3zM5 11h1v1H5zM2 12h2v1H2zM1 13h1v1H1z" fill="currentColor"/><path d="M13 2h2v1H13zM12 3h2v1H12z" fill="#9aa3ad"/><path d="M11 4h2v1H11zM10 5h2v1H10zM9 6h2v1H9zM8 7h2v1H8zM7 8h2v1H7zM6 9h2v1H6z" fill="#fff"/><path d="M5 10h2v1H5zM4 11h1v1H4z" fill="#f3c98b"/></svg></button>
+                <button type="button" class="pc-tool pc-color-btn" id="pcColorBtn" title="펜 색상" aria-label="펜 색상" aria-expanded="false" aria-controls="pcColorPanel"><span class="pc-color-swatch" id="pcColorSwatch"></span></button>
+                <button type="button" class="pc-tool" id="pcToolRainbow" title="DSi 레인보우 펜" aria-label="rainbow"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M13 1h3v1H13zM12 2h1v1H12zM15 2h1v1H15zM11 3h1v1H11zM14 3h1v1H14zM10 4h1v1H10zM13 4h1v1H13zM9 5h1v1H9zM12 5h1v1H12zM8 6h1v1H8zM11 6h1v1H11zM7 7h1v1H7zM10 7h1v1H10zM6 8h1v1H6zM9 8h1v1H9zM5 9h1v1H5zM8 9h1v1H8zM4 10h1v1H4zM7 10h1v1H7zM3 11h1v1H3zM5 11h1v1H5zM2 12h2v1H2zM1 13h1v1H1z" fill="currentColor"/><path d="M13 2h2v1H13zM12 3h2v1H12z" fill="#e52521"/><path d="M11 4h2v1H11zM10 5h2v1H10z" fill="#ff9400"/><path d="M4 2h1v1H4zM3 3h3v1H3zM4 4h1v1H4zM9 6h2v1H9zM8 7h2v1H8z" fill="#f7c600"/><path d="M7 8h2v1H7zM6 9h2v1H6z" fill="#32b643"/><path d="M5 10h2v1H5z" fill="#2c88f6"/><path d="M4 11h1v1H4z" fill="#8e24aa"/></svg></button>
+                <button type="button" class="pc-tool" id="pcToolEraser" title="지우개" aria-label="eraser"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M4 4h10v1H4zM3 5h1v1H3zM13 5h1v1H13zM2 6h12v1H2zM2 7h1v1H2zM12 7h2v1H12zM2 8h1v1H2zM12 8h2v1H12zM2 9h1v1H2zM12 9h2v1H12zM2 10h1v1H2zM12 10h1v1H12zM2 11h11v1H2z" fill="currentColor"/><path d="M4 5h6v1H4z" fill="#a9d2ff"/><path d="M10 5h3v1H10z" fill="#ffe3ea"/><path d="M3 7h6v1H3zM3 8h6v1H3zM3 9h6v1H3z" fill="#2c88f6"/><path d="M9 7h3v1H9zM9 8h3v1H9zM9 9h3v1H9z" fill="#ffb8c8"/><path d="M3 10h6v1H3z" fill="#1a62c2"/><path d="M9 10h3v1H9z" fill="#e3889f"/></svg></button>
+                <span class="pc-tool-sep"></span>
+                <button type="button" class="pc-tool on" id="pcSizeThin" title="가는 선" aria-label="thin"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M6 6h3v1H6zM6 7h3v1H6zM6 8h3v1H6z" fill="currentColor"/></svg></button>
+                <button type="button" class="pc-tool" id="pcSizeThick" title="굵은 선" aria-label="thick"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M6 4h3v1H6zM5 5h5v1H5zM4 6h7v1H4zM4 7h7v1H4zM4 8h7v1H4zM5 9h5v1H5zM6 10h3v1H6z" fill="currentColor"/></svg></button>
+                <span class="pc-tool-sep"></span>
+                <button type="button" class="pc-tool" id="pcCopyLast" title="이전 그림 복사" aria-label="copy"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 7h5v1H1zM10 7h5v1H10zM1 8h1v1H1zM14 8h1v1H14zM1 9h1v1H1zM14 9h1v1H14zM1 10h1v1H1zM14 10h1v1H14zM1 11h1v1H1zM14 11h1v1H14zM1 12h1v1H1zM14 12h1v1H14zM1 13h1v1H1zM14 13h1v1H14zM1 14h14v1H1z" fill="currentColor"/><path d="M2 8h5v1H2zM9 8h5v1H9zM2 9h12v1H2zM2 10h12v1H2zM2 12h12v1H2zM2 13h12v1H2z" fill="#fff"/><path d="M2 11h12v1H2z" fill="#9ec3e6"/><path d="M7 1h2v1H7zM7 2h2v1H7zM7 3h2v1H7zM7 4h2v1H7zM4 5h8v1H4zM5 6h6v1H5zM6 7h4v1H6zM7 8h2v1H7z" fill="#2c88f6"/></svg></button>
+              </div>
+              <div class="pc-pad">
+                <canvas id="pcCanvas" width="320" height="128"></canvas>
+                <input id="pcText" class="pc-text" placeholder="메시지" maxlength="180" autocomplete="off">
+              </div>
+              <div class="pc-actions">
+                <button type="button" class="pc-act pc-send" id="pcSend"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 1h14v1H1zM1 2h1v1H1zM14 2h1v1H14zM1 3h14v1H1zM7 5h2v1H7zM6 6h4v1H6zM5 7h6v1H5zM4 8h8v1H4zM3 9h10v1H3zM6 10h4v1H6zM6 11h4v1H6zM6 12h4v1H6zM6 13h4v1H6zM6 14h4v1H6z" fill="currentColor"/><path d="M2 2h12v1H2z" fill="#fff"/></svg><span>SEND</span></button>
+                <button type="button" class="pc-act pc-undo" id="pcUndo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" disabled><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M5 2h1v1H5zM4 3h2v1H4zM3 4h3v1H3zM2 5h10v1H2zM2 6h11v1H2zM3 7h3v1H3zM12 7h2v1H12zM4 8h2v1H4zM12 8h2v1H12zM5 9h1v1H5zM12 9h2v1H12zM12 10h2v1H12zM11 11h3v1H11zM6 12h7v1H6zM6 13h6v1H6z" fill="currentColor"/></svg><span>UNDO</span></button>
+                <button type="button" class="pc-act pc-clear" id="pcClear"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 2h14v1H1zM1 3h1v1H1zM14 3h1v1H14zM1 4h1v1H1zM14 4h1v1H14zM1 5h1v1H1zM14 5h1v1H14zM1 6h1v1H1zM14 6h1v1H14zM1 7h1v1H1zM14 7h1v1H14zM1 8h1v1H1zM14 8h1v1H14zM1 9h1v1H1zM14 9h1v1H14zM1 10h1v1H1zM14 10h1v1H14zM1 11h1v1H1zM14 11h1v1H14zM1 12h1v1H1zM14 12h1v1H14zM1 13h14v1H1z" fill="currentColor"/><path d="M2 3h12v1H2zM2 4h1v1H2zM5 4h6v1H5zM13 4h1v1H13zM2 5h2v1H2zM6 5h4v1H6zM12 5h2v1H12zM2 6h3v1H2zM7 6h2v1H7zM11 6h3v1H11zM2 7h4v1H2zM10 7h4v1H10zM2 8h4v1H2zM10 8h4v1H10zM2 9h3v1H2zM7 9h2v1H7zM11 9h3v1H11zM2 10h2v1H2zM6 10h4v1H6zM12 10h2v1H12zM2 11h1v1H2zM5 11h6v1H5zM13 11h1v1H13zM2 12h12v1H2z" fill="#fff"/><path d="M3 4h2v1H3zM11 4h2v1H11zM4 5h2v1H4zM10 5h2v1H10zM5 6h2v1H5zM9 6h2v1H9zM6 7h4v1H6zM6 8h4v1H6zM5 9h2v1H5zM9 9h2v1H9zM4 10h2v1H4zM10 10h2v1H10zM3 11h2v1H3zM11 11h2v1H11z" fill="#e2462e"/></svg><span>CLR</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="window" id="win-guest" data-app="guest" style="--w:720px;--h:640px" hidden>
+      <header class="titlebar"><span class="tb-icon ico-guest"></span><span class="tb-title">방명록</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body pane">
+        <form class="gb-form" id="gbForm">
+          <div class="mood-pills" data-target="gbMood">
+            <input type="hidden" name="mood" id="gbMood" value="☀">
+            <button type="button" class="mpill on" data-val="☀" title="맑음" aria-label="맑음"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.2v2.2M8 12.6v2.2M1.2 8h2.2M12.6 8h2.2M3.2 3.2l1.6 1.6M11.2 11.2l1.6 1.6M3.2 12.8l1.6-1.6M11.2 4.8l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+            <button type="button" class="mpill" data-val="💧" title="비" aria-label="비"><svg viewBox="0 0 16 16"><path d="M8 1.5C6 5 4 7.2 4 9.8a4 4 0 0 0 8 0C12 7.2 10 5 8 1.5z"/></svg></button>
+            <button type="button" class="mpill" data-val="🌿" title="초록" aria-label="초록"><svg viewBox="0 0 16 16"><path d="M13.5 2.5C7 2.5 3 5.5 3 10c0 1.2.3 2.3.8 3.2C5 9.5 7.5 7.4 10.5 6 8 7.8 6 10.3 5 13.6c.7.3 1.5.4 2.3.4C11.5 14 13.5 9.5 13.5 2.5z"/></svg></button>
+            <button type="button" class="mpill" data-val="☁" title="흐림" aria-label="흐림"><svg viewBox="0 0 16 16"><path d="M4.5 13a3 3 0 0 1-.4-6A4.2 4.2 0 0 1 12.2 6 3.5 3.5 0 0 1 12 13z"/></svg></button>
+            <button type="button" class="mpill" data-val="⚡" title="번개" aria-label="번개"><svg viewBox="0 0 16 16"><path d="M9.5 1 3.5 9h4l-1 6 6-8h-4z"/></svg></button>
+          </div>
+          <input name="name" class="w7-text" placeholder="이름" maxlength="20" required autocomplete="nickname">
+          <textarea name="text" class="w7-text" placeholder="내용" maxlength="500" required aria-label="message"></textarea>
+          <button class="aero-pill blue gb-submit">남기기</button>
+        </form>
+        <ul class="gb-list" id="gbList"></ul>
+      </div>
+    </section>
+
+    <section class="window win-profile" id="win-profile" data-app="profile" style="--w:600px;--h:auto" hidden>
+      <header class="titlebar"><span class="tb-icon ico-hompy"></span><span class="tb-title" id="profileWinTitle">프로필 - 게스트</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body pane profile-win">
+        <!-- Guest View -->
+        <div class="auth-guest" id="profileGuestView">
+          <div class="auth-guest-card">
+            <div class="profile-photo profile-photo-static"><img class="profile-src" src="img/photos/thumb/05-Tulips.jpg" alt=""></div>
+            <div class="auth-guest-side">
+              <div class="auth-status-row">
+                <span class="auth-status-badge">게스트</span>
+              </div>
+              <div class="auth-actions">
+                <button type="button" class="aero-pill blue" id="btnShowLogin">로그인하기</button>
+                <button type="button" class="aero-pill" id="btnShowReg">계정 만들기</button>
+              </div>
+              <form class="auth-form" id="authLoginForm" hidden>
+                <div class="auth-field-row">
+                  <input type="password" id="authLoginPw" class="w7-text" placeholder="비밀번호" autocomplete="current-password" required>
+                  <button type="submit" class="aero-pill blue">로그인</button>
+                </div>
+              </form>
+              <form class="auth-form" id="authRegForm" hidden>
+                <div class="auth-field-col">
+                  <input type="text" id="authRegName" class="w7-text" placeholder="이름" maxlength="16" autocomplete="username" required>
+                  <input type="password" id="authRegPw" class="w7-text" placeholder="비밀번호" autocomplete="new-password" required>
+                  <div class="auth-form-foot">
+                    <button type="submit" class="aero-pill blue">생성</button>
+                  </div>
+                </div>
+              </form>
+              <p class="auth-err" id="authErr" hidden></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Logged-in View -->
+        <div class="auth-user" id="profileUserView" hidden>
+          <div class="auth-user-head">
+            <button type="button" class="profile-photo" id="profilePhoto" aria-label="사진 변경">
+              <img class="profile-src" src="img/photos/thumb/05-Tulips.jpg" alt="">
+              <span class="pp-hint">사진 변경</span>
+            </button>
+            <input type="file" id="profileInput" accept="image/*" hidden>
+            <div class="auth-user-meta">
+              <div class="auth-name-line">
+                <span class="auth-color-dot" id="profileColorDot"></span>
+                <b class="auth-user-name" id="profileUserName"></b>
+                <span class="auth-mood-badge" id="profileUserMood"></span>
+              </div>
+              <p class="auth-user-bio" id="profileUserBio"></p>
+            </div>
+            <button type="button" class="w7-btn auth-logout-btn" id="btnLogout">로그아웃</button>
+          </div>
+
+          <!-- Account -->
+          <div class="vista-tab-panel" id="profileTabAccount">
+            <form class="auth-edit-form" id="authEditForm">
+              <label class="auth-row">
+                <span>이름</span>
+                <input type="text" id="editName" class="w7-text" maxlength="16" required>
+              </label>
+              <label class="auth-row">
+                <span>새 비밀번호</span>
+                <input type="password" id="editPw" class="w7-text" placeholder="변경 시에만 입력" autocomplete="new-password">
+              </label>
+              <div class="auth-row">
+                <span>기분</span>
+                <div class="mood-pills" id="profileMoodPills">
+                  <button type="button" class="mpill on" data-val="☀" title="맑음" aria-label="맑음"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.2v2.2M8 12.6v2.2M1.2 8h2.2M12.6 8h2.2M3.2 3.2l1.6 1.6M11.2 11.2l1.6 1.6M3.2 12.8l1.6-1.6M11.2 4.8l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+                  <button type="button" class="mpill" data-val="💧" title="비" aria-label="비"><svg viewBox="0 0 16 16"><path d="M8 1.5C6 5 4 7.2 4 9.8a4 4 0 0 0 8 0C12 7.2 10 5 8 1.5z"/></svg></button>
+                  <button type="button" class="mpill" data-val="🌿" title="초록" aria-label="초록"><svg viewBox="0 0 16 16"><path d="M13.5 2.5C7 2.5 3 5.5 3 10c0 1.2.3 2.3.8 3.2C5 9.5 7.5 7.4 10.5 6 8 7.8 6 10.3 5 13.6c.7.3 1.5.4 2.3.4C11.5 14 13.5 9.5 13.5 2.5z"/></svg></button>
+                  <button type="button" class="mpill" data-val="☁" title="흐림" aria-label="흐림"><svg viewBox="0 0 16 16"><path d="M4.5 13a3 3 0 0 1-.4-6A4.2 4.2 0 0 1 12.2 6 3.5 3.5 0 0 1 12 13z"/></svg></button>
+                  <button type="button" class="mpill" data-val="⚡" title="번개" aria-label="번개"><svg viewBox="0 0 16 16"><path d="M9.5 1 3.5 9h4l-1 6 6-8h-4z"/></svg></button>
+                </div>
+              </div>
+              <label class="auth-row auth-row-top">
+                <span>상태 메시지</span>
+                <textarea id="editBio" class="w7-text auth-bio-in" maxlength="120" rows="2" placeholder="상태 메시지"></textarea>
+              </label>
+              <div class="auth-form-foot">
+                <button type="submit" class="aero-pill blue">저장</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Admin: grant / revoke admin for other profiles -->
+          <section class="vista-tab-panel admin-panel" id="profileAdminPanel" hidden>
+            <div class="admin-sec" id="adminPendingSec" hidden>
+              <div class="admin-head"><b>가입 승인 대기</b><small>승인해야 로그인할 수 있습니다</small></div>
+              <ul class="admin-list" id="adminPending"></ul>
+            </div>
+            <div class="admin-sec">
+              <div class="admin-head"><b>프로필 관리</b><small>관리자는 가입 승인과 글 삭제를 할 수 있습니다</small></div>
+              <ul class="admin-list" id="adminList"></ul>
+            </div>
+          </section>
+        </div>
+
+        <div class="profile-foot-counter">
+          <div class="counter"><span>TODAY <b id="today">0</b></span><span>TOTAL <b id="total">0</b></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="window" id="win-backgrounds" data-app="backgrounds" style="--w:780px;--h:auto" hidden>
+      <header class="titlebar"><span class="tb-icon ico-wall"></span><span class="tb-title">배경화면 및 에어로 효과</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body pane">
+        <div class="wall-grid" id="wallGrid"></div>
+        <div class="dlg-foot">
+          <label class="w7-check"><input type="checkbox" id="bubbleToggle" checked><span class="box"></span><span class="bub-ico"></span><span>비눗방울</span></label>
+          <label class="w7-check"><input type="checkbox" id="waveToggle" checked><span class="box"></span><span class="wave-ico"></span><span>XMB 웨이브</span></label>
+          <button class="aero-pill blue" data-act="close">확인</button>
+        </div>
+      </div>
+    </section>
 
     <footer class="taskbar" id="taskbar">
-      <button class="tb-orb" id="tbOrb" aria-label="새로운 시작"></button>
+      <button class="tb-orb" id="tbOrb" aria-label="새로운 시작" title="새로운 시작"></button>
       <div class="tb-tasks" id="tbTasks"></div>
-      <div class="tb-tray"><button class="tray-ico tray-music" id="trayMusic" aria-label="music"></button><time class="tray-clock" id="trayClock"></time><button class="tb-peek" id="tbPeek" aria-label="show desktop"></button></div>
+      <div class="tb-tray">
+        <button class="tray-sfx on" id="traySfx" title="효과음" aria-label="효과음"></button>
+        <time class="tray-clock" id="trayClock"></time>
+        <button class="tb-peek" id="tbPeek" aria-label="show desktop" title="바탕화면 보기"></button>
+      </div>
     </footer>
   </section>
   </div>
@@ -159,26 +730,246 @@
 
 <!-- ============ 추억 광장 (memory plaza) ============ -->
 <div id="plaza" class="plaza" hidden>
-  <div class="pz-sky"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i></div>
-  <div class="pz-line" id="pzLine"><div class="pz-rope"></div><div class="pz-clips" id="pzClips"></div></div>
-  <div class="pz-ground"><div class="pz-floor"></div><div class="pz-fountain"><i></i><i></i><i></i></div></div>
+  <div class="pz-sky" aria-hidden="true">
+    <div class="pz-sun"></div><div class="pz-flare"></div>
+    <div class="pz-cloud c1"></div><div class="pz-cloud c2"></div><div class="pz-cloud c3"></div><div class="pz-cloud c4"></div>
+    <div class="pz-petals"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="pz-ground" aria-hidden="true">
+    <svg class="pz-scenery" viewBox="0 0 1400 350" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="pzDistantHill" x2="0" y2="1">
+          <stop stop-color="#bfe9ad"/><stop offset="1" stop-color="#88d0ac"/>
+        </linearGradient>
+        <linearGradient id="pzNearHill" x2=".1" y2="1">
+          <stop stop-color="#bbeb7e"/><stop offset=".48" stop-color="#70c46c"/><stop offset="1" stop-color="#43a66c"/>
+        </linearGradient>
+        <linearGradient id="pzMeadow" x1="0" y1="0" x2=".28" y2="1">
+          <stop stop-color="#bde87a"/><stop offset=".55" stop-color="#80c94d"/><stop offset="1" stop-color="#63b443"/>
+        </linearGradient>
+        <linearGradient id="pzStone" x2=".65" y2="1">
+          <stop stop-color="#ffffe5"/><stop offset=".48" stop-color="#f8e8bb"/><stop offset="1" stop-color="#b69562"/>
+        </linearGradient>
+        <linearGradient id="pzBark" x2="1" y2=".35">
+          <stop stop-color="#cb9c57"/><stop offset=".38" stop-color="#9f733c"/><stop offset="1" stop-color="#574a2a"/>
+        </linearGradient>
+        <radialGradient id="pzCanopy" cx=".32" cy=".24" r=".78">
+          <stop stop-color="#e5fba0"/><stop offset=".38" stop-color="#9ed951"/><stop offset=".74" stop-color="#56b341"/><stop offset="1" stop-color="#238660"/>
+        </radialGradient>
+        <radialGradient id="pzBush" cx=".35" cy=".2" r=".84">
+          <stop stop-color="#d9f790"/><stop offset=".4" stop-color="#9fd94b"/><stop offset="1" stop-color="#389747"/>
+        </radialGradient>
+        <g id="pzTreeShape">
+          <ellipse cy="4" rx="49" ry="10" fill="#276038" opacity=".19"/>
+          <path d="M-7 3Q-1-23-8-60L6-65Q1-35 13-30L23-45L29-42L14-20Q9-13 12 3Z" fill="url(#pzBark)"/>
+          <path d="M-47-46C-58-61-51-85-36-91C-39-111-20-125-4-120C12-132 36-116 37-98C56-94 65-74 55-59C57-37 34-27 17-35C3-22-21-27-28-36Q-43-34-47-46Z" fill="url(#pzCanopy)"/>
+          <path d="M-31-86C-32-102-15-114 3-111C15-112 26-104 24-96C20-88 7-93-4-87C-16-81-28-77-31-86Z" fill="#fcffdc" opacity=".16"/>
+          <path d="M-44-62Q-39-43-21-46M20-40Q46-36 51-59" fill="none" stroke="#297f49" stroke-width="2" opacity=".24"/>
+        </g>
+        <g id="pzShrubShape">
+          <ellipse cy="2" rx="32" ry="6" fill="#306a32" opacity=".18"/>
+          <path d="M-32-6Q-34-20-20-24Q-13-35 0-26Q15-34 21-20Q36-15 34-5Q32 5 0 4Q-32 4-32-6Z" fill="url(#pzBush)"/>
+          <path d="M-25-13Q-19-25-8-21M2-20Q9-26 15-20" fill="none" stroke="#fbffca" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+        </g>
+        <g id="pzRailSection" fill="url(#pzStone)" stroke="#ac955e" stroke-width=".65">
+          <path d="M0 6H56V10H0ZM0 32H56V37H0Z"/>
+          <path d="M11 10H19Q14 20 19 32H11Q16 20 11 10ZM25 10H33Q28 20 33 32H25Q30 20 25 10ZM39 10H47Q42 20 47 32H39Q44 20 39 10Z"/>
+          <path d="M0 2H8V38H0ZM-2 0H10V5H-2Z"/>
+        </g>
+      </defs>
+      <g class="pz-hills">
+        <path d="M0 119Q159 23 294 96T571 99T856 71T1120 83T1400 43V218H0Z" fill="url(#pzDistantHill)" opacity=".74"/>
+        <path d="M0 159C131 97 224 83 325 133S478 195 613 140S812 70 944 129S1203 70 1400 113V247H0Z" fill="url(#pzNearHill)"/>
+        <path d="M0 215C197 139 331 211 470 201S666 152 862 184S1144 173 1400 190V350H0Z" fill="url(#pzMeadow)"/>
+        <path d="M0 219C173 155 313 219 470 208S655 158 862 190S1161 182 1400 196" fill="none" stroke="#f3ffbd" stroke-width="3" opacity=".33"/>
+      </g>
+      <g class="pz-arch" transform="translate(474 131)">
+        <ellipse cx="226" cy="52" rx="235" ry="9" fill="#5c8f48" opacity=".21"/>
+        <use href="#pzRailSection" x="0" y="16"/><use href="#pzRailSection" x="56" y="16"/><use href="#pzRailSection" x="112" y="16"/>
+        <use href="#pzRailSection" x="284" y="16"/><use href="#pzRailSection" x="340" y="16"/><use href="#pzRailSection" x="396" y="16"/>
+        <path d="M164 54V23a62 62 0 0 1 124 0v31h-15V23a47 47 0 0 0-94 0v31Z" fill="url(#pzStone)" stroke="#bda369"/>
+        <path d="M167 52V23a59 59 0 0 1 118 0v29M170 0l12 5m1-25 9 10m10-23 4 14m20-17v14m24-11-4 13m23 1-9 10m22 9-12 5" fill="none" stroke="#fffce6" stroke-width="2"/>
+        <path d="M161 49h21v7h-21zm109 0h21v7h-21zM219-40h14l-2 16h-10z" fill="url(#pzStone)" stroke="#c5aa72"/>
+      </g>
+      <g class="pz-trees">
+        <use href="#pzTreeShape" transform="translate(267 180) scale(.63)" opacity=".77"/>
+        <use href="#pzTreeShape" transform="translate(1062 186) scale(.64)" opacity=".79"/>
+        <use href="#pzTreeShape" transform="translate(361 194) scale(.5)" opacity=".79"/>
+        <use href="#pzShrubShape" transform="translate(409 184) scale(.6)"/>
+        <use href="#pzShrubShape" transform="translate(987 187) scale(.64)"/>
+        <use href="#pzTreeShape" transform="translate(163 230) scale(1.12)"/>
+        <use href="#pzTreeShape" transform="translate(1207 230) scale(1.08)"/>
+        <use href="#pzShrubShape" transform="translate(222 224) scale(1.1)"/>
+        <use href="#pzShrubShape" transform="translate(1140 224)"/>
+        <use href="#pzShrubShape" transform="translate(48 252) scale(1.27)"/>
+        <use href="#pzShrubShape" transform="translate(1352 262) scale(1.43)"/>
+        <use class="pz-mobile-tree" href="#pzTreeShape" transform="translate(504 201) scale(.64)"/>
+        <use class="pz-mobile-tree" href="#pzTreeShape" transform="translate(907 210) scale(.76)"/>
+      </g>
+    </svg>
+    <div class="pz-floor"></div>
+  </div>
+  <svg class="pz-fountain" viewBox="0 0 240 164" aria-hidden="true">
+    <defs>
+      <linearGradient id="pzMarble" x2="1" y2=".32">
+        <stop stop-color="#d0c3ae"/><stop offset=".22" stop-color="#fff9e8"/><stop offset=".55" stop-color="#f0e5d6"/><stop offset="1" stop-color="#9daeb2"/>
+      </linearGradient>
+      <linearGradient id="pzRim" x2=".15" y2="1">
+        <stop stop-color="#fffefa"/><stop offset=".5" stop-color="#f9efdc"/><stop offset="1" stop-color="#c9c3b6"/>
+      </linearGradient>
+      <radialGradient id="pzWater" cx=".42" cy=".22" r=".78">
+        <stop stop-color="#e5ffff"/><stop offset=".38" stop-color="#7ee6e6"/><stop offset=".74" stop-color="#42cbd6"/><stop offset="1" stop-color="#279ebc"/>
+      </radialGradient>
+      <linearGradient id="pzJet" x2="0" y2="1">
+        <stop stop-color="#fff"/><stop offset=".55" stop-color="#dafdff" stop-opacity=".94"/><stop offset="1" stop-color="#f0ffff" stop-opacity=".26"/>
+      </linearGradient>
+      <radialGradient id="pzMist">
+        <stop stop-color="#f4ffff" stop-opacity=".8"/><stop offset="1" stop-color="#efffff" stop-opacity="0"/>
+      </radialGradient>
+      <path id="pzStreamShape" d="M118 53Q66 9 48 111M122 53Q174 12 192 111M114 53Q87 25 79 119M126 53Q153 25 161 119M120 49Q108 4 95 59M120 49Q133 4 145 59"/>
+    </defs>
+    <ellipse cx="122" cy="130" rx="112" ry="29" fill="#706044" opacity=".16"/>
+    <ellipse cx="120" cy="127" rx="102" ry="27" fill="#976f41" opacity=".2"/>
+    <path d="M18 112v15c0 16 46 30 102 30s102-14 102-30v-15Z" fill="url(#pzMarble)"/>
+    <path d="M21 128c9 13 50 24 99 24s90-11 99-24M25 121c11 12 48 20 95 20s84-8 95-20" fill="none" stroke="#fcf9e9" stroke-width="2"/>
+    <ellipse cx="120" cy="112" rx="104" ry="27" fill="url(#pzRim)" stroke="#fff9e8" stroke-width="2"/>
+    <ellipse cx="120" cy="111" rx="91" ry="19.5" fill="url(#pzWater)" stroke="#659ba5"/>
+    <path d="M41 113q17 13 50 14m57-29q29 1 49 9" fill="none" stroke="#f2ffff" stroke-opacity=".77" stroke-width="1.5" stroke-linecap="round"/>
+    <g class="pz-ripples" fill="none" stroke="#ebffff" stroke-width="1.5">
+      <ellipse cx="120" cy="112" rx="72" ry="14"/><ellipse cx="120" cy="112" rx="72" ry="14"/>
+    </g>
+    <ellipse cx="120" cy="110" rx="30" ry="8" fill="#359eaf" opacity=".35"/>
+    <path d="M94 108q14-8 15-30h22q1 22 15 30c-4 11-48 11-52 0Z" fill="url(#pzMarble)"/>
+    <path d="M107 110q10-8 11-23m6 0q0 15 11 23" fill="none" stroke="#fff9ec" stroke-width="2" opacity=".75"/>
+    <path d="M69 70q6 22 51 22t51-22Z" fill="url(#pzMarble)"/>
+    <path d="M87 77q6 8 17 10m31 0q12-2 18-10" fill="none" stroke="#b8b2a7" stroke-width="1.4"/>
+    <ellipse cx="120" cy="69" rx="52" ry="13" fill="url(#pzRim)" stroke="#fff9ed" stroke-width="1.5"/>
+    <ellipse cx="120" cy="68" rx="44" ry="8" fill="url(#pzWater)" stroke="#7aadb5" stroke-width=".8"/>
+    <ellipse class="pz-upper-ripple" cx="120" cy="68" rx="35" ry="6" fill="none" stroke="#f2ffff"/>
+    <path d="M109 66q7-5 7-14h8q0 9 7 14c-3 5-19 5-22 0Z" fill="url(#pzMarble)"/>
+    <ellipse cx="120" cy="52" rx="7" ry="3" fill="#fff8e6"/>
+    <use href="#pzStreamShape" fill="none" stroke="url(#pzJet)" stroke-width="2.6" stroke-linecap="round"/>
+    <use class="pz-water-glints" href="#pzStreamShape" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+    <g class="pz-mist" fill="url(#pzMist)">
+      <ellipse cx="48" cy="111" rx="13" ry="8"/><ellipse cx="192" cy="111" rx="13" ry="8"/>
+      <ellipse cx="79" cy="118" rx="16" ry="9"/><ellipse cx="161" cy="118" rx="16" ry="9"/>
+      <ellipse cx="120" cy="46" rx="15" ry="9"/>
+    </g>
+  </svg>
+  <div class="pz-line" id="pzLine"><div class="pz-track"><div class="pz-rope" aria-hidden="true"></div><div class="pz-clips" id="pzClips"></div></div></div>
   <div class="pz-world" id="pzWorld"></div>
-  <header class="pz-top"><span class="pz-ico"></span><h2 class="glow">추억 광장</h2><button class="cb cb-close" id="pzClose" aria-label="close"><i></i></button></header>
+  <header class="pz-top">
+    <span class="pz-ico" aria-hidden="true"></span>
+    <h2>Mii 추억 광장</h2>
+    <span class="pz-count" id="pzCount"></span>
+    <button type="button" class="pz-close" id="pzClose" aria-label="광장 닫기"></button>
+  </header>
+  <nav class="pz-hud" aria-label="Mii 광장 동작">
+    <button type="button" class="pz-hud-btn" id="pzWhistle" title="호루라기로 Mii 줄 세우기">🎺 호루라기</button>
+    <button type="button" class="pz-hud-btn on" id="pzScatter" title="자유롭게 산책하기">🚶 자유 산책</button>
+    <button type="button" class="pz-hud-btn" id="pzEditMii" title="내 Mii 꾸미기">✨ 꾸미기</button>
+  </nav>
+  <section class="mii-maker pz-mii-modal" id="miiMaker" hidden>
+    <div class="mii-maker-head">
+      <b>Mii 꾸미기</b>
+      <small>내 프로필 Mii를 꾸며 보세요</small>
+      <button type="button" class="pz-close mii-close-x" id="miiCloseBtn" aria-label="Mii 꾸미기 닫기"></button>
+    </div>
+    <div class="mii-maker-body">
+      <div class="mii-stage-col">
+        <div class="mii-stage" id="miiPreview" aria-label="내 Mii 미리보기"></div>
+        <div class="mii-stage-acts">
+          <button type="button" class="w7-btn" id="miiRandomBtn">랜덤</button>
+          <button type="button" class="aero-pill blue" id="miiSaveBtn">Mii 저장</button>
+        </div>
+      </div>
+      <div class="mii-controls">
+        <div class="mii-ctrl-row"><span>피부</span><div class="mii-swatches" data-mii-swatch="skin"></div></div>
+        <div class="mii-ctrl-row"><span>머리색</span><div class="mii-swatches" data-mii-swatch="hairColor"></div></div>
+        <div class="mii-ctrl-row"><span>셔츠</span><div class="mii-swatches" data-mii-swatch="shirt"></div></div>
+        <div class="mii-steppers">
+          <div class="mii-step" data-mii-step="head"><span>얼굴형</span><button type="button" data-dir="-1">◀</button><b data-mii-val="head">1</b><button type="button" data-dir="1">▶</button></div>
+          <div class="mii-step" data-mii-step="hair"><span>헤어</span><button type="button" data-dir="-1">◀</button><b data-mii-val="hair">1</b><button type="button" data-dir="1">▶</button></div>
+          <div class="mii-step" data-mii-step="eye"><span>눈</span><button type="button" data-dir="-1">◀</button><b data-mii-val="eye">1</b><button type="button" data-dir="1">▶</button></div>
+          <div class="mii-step" data-mii-step="brow"><span>눈썹</span><button type="button" data-dir="-1">◀</button><b data-mii-val="brow">1</b><button type="button" data-dir="1">▶</button></div>
+          <div class="mii-step" data-mii-step="nose"><span>코</span><button type="button" data-dir="-1">◀</button><b data-mii-val="nose">1</b><button type="button" data-dir="1">▶</button></div>
+          <div class="mii-step" data-mii-step="mouth"><span>입</span><button type="button" data-dir="-1">◀</button><b data-mii-val="mouth">1</b><button type="button" data-dir="1">▶</button></div>
+        </div>
+        <div class="mii-toggles">
+          <label class="w7-check"><input type="checkbox" id="miiGlasses"><span class="box"></span><span>안경</span></label>
+          <label class="w7-check"><input type="checkbox" id="miiBlush"><span class="box"></span><span>볼터치</span></label>
+        </div>
+      </div>
+    </div>
+  </section>
   <div class="pz-card" id="pzCard" hidden>
-    <button class="pz-photo" id="pzPhoto"><img id="pzImg" alt=""></button>
+    <button type="button" class="pz-photo" id="pzPhoto" aria-label="사진 열기"><img id="pzImg" alt=""></button>
     <div class="pz-meta"><b id="pzName"></b><small id="pzDate"></small><p id="pzText"></p></div>
-    <button class="cb cb-close pz-card-x" id="pzCardClose" aria-label="close"><i></i></button>
+    <button type="button" class="pz-close pz-card-x" id="pzCardClose" aria-label="카드 닫기"></button>
   </div>
 </div>
 
-<!-- ============ Flip 3D ============ -->
-<div id="flip" class="flip" hidden>
+<!-- ============ Flip 3D (browse stack + full-height inspect column) ============ -->
+<div id="flip" class="flip" hidden tabindex="-1">
+  <div class="flip-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <div class="flip-toolbar" role="toolbar" aria-label="사진">
+    <button type="button" class="flip-tb-btn" id="flipUpload" title="사진 올리기"><span class="ci ico-up"></span><span>올리기</span></button>
+    <button type="button" class="flip-tb-btn" id="flipShow" title="슬라이드 쇼"><span class="ci ico-play"></span><span>슬라이드 쇼</span></button>
+    <button type="button" class="flip-tb-btn" id="flipFolder" title="폴더"><span class="ci ico-album"></span><span>폴더</span></button>
+    <span class="flip-counter" id="flipCounter"></span>
+  </div>
+
   <div class="flip-stage"><div class="flip-world" id="flipWorld"></div></div>
-  <div class="flip-hud"><div class="flip-title glow" id="flipTitle"></div></div>
+
+  <aside class="flip-panel" id="flipPanel" hidden>
+    <header class="fp-head">
+      <h3 id="fpTitle"></h3>
+      <div class="fp-meta"><span class="fp-date" data-fp-date></span><span class="fp-idx" data-fp-idx></span><time id="fpTime" hidden></time></div>
+      <i class="fp-rule" aria-hidden="true"></i>
+      <nav class="fp-actions">
+        <button type="button" class="fp-act" id="fpProfileBtn">프로필 사진</button>
+        <button type="button" class="fp-act" id="fpSlideBtn">슬라이드 쇼</button>
+        <button type="button" class="fp-act" id="fpEditBtn">편집</button>
+        <button type="button" class="fp-act danger" id="fpDeleteBtn" hidden>삭제</button>
+      </nav>
+      <button type="button" class="fp-close" id="fpClose" title="정보 닫기" aria-label="정보 닫기"></button>
+    </header>
+
+    <div class="fp-scroll" id="fpScroll">
+      <section class="fp-section fp-caption-box">
+        <p class="fp-caption" id="fpCaption"></p>
+        <form class="fp-edit-form" id="fpEditForm" hidden>
+          <input id="fpTitleInput" class="w7-text" maxlength="60" placeholder="제목">
+          <textarea id="fpCaptionInput" class="w7-text" maxlength="400" rows="3" placeholder="설명"></textarea>
+          <div class="fp-edit-actions">
+            <button type="button" class="fp-btn" id="fpEditCancel">취소</button>
+            <button type="submit" class="fp-btn primary">저장</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="fp-section fp-comments-sec">
+        <ul class="fp-comments" id="fpComments"></ul>
+      </section>
+    </div>
+
+    <form class="fp-cform" id="fpCommentForm">
+      <input name="name" id="fpCName" class="w7-text fp-cname" placeholder="이름" maxlength="20" required>
+      <div class="fp-cform-bot">
+        <input name="text" id="fpCText" class="w7-text" placeholder="댓글" maxlength="300" required>
+        <button type="submit" class="fp-btn primary">등록</button>
+      </div>
+    </form>
+  </aside>
+
+  <div class="flip-hud">
+    <div class="flip-title" id="flipTitle"></div>
+  </div>
   <button class="flip-close cb cb-close" id="flipClose" aria-label="close"><i></i></button>
 </div>
 
-<!-- ============ Photo viewer ============ -->
+<!-- ============ Photo viewer (Slideshow) ============ -->
 <div id="viewer" class="viewer" hidden>
   <div class="pv-top"><span class="tb-icon ico-photo"></span><span id="pvTitle"></span><button class="cb cb-close" id="pvClose" aria-label="close"><i></i></button></div>
   <div class="pv-canvas" id="pvCanvas"><img id="pvImgA" alt=""><img id="pvImgB" alt=""></div>

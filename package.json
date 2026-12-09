@@ -1,0 +1,22 @@
+{
+  "name": "aero-minihompy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aero desktop minihompy with PictoChat and an Internet Explorer proxy browser",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node scripts/service.js start",
+    "stop": "node scripts/service.js stop",
+    "restart": "node scripts/service.js restart",
+    "status": "node scripts/service.js status",
+    "logs": "node scripts/service.js logs"
+  },
+  "dependencies": {
+    "playwright": "1.63.0",
+    "ws": "^8.23.1"
+  }
+}
