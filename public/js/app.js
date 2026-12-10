@@ -488,11 +488,11 @@ function notifyPictoMessage(msg) {
   lastNotifiedPcId = msg.id;
   buddy.react();
   if (msg.secret) {
-    buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''} · 새 메시지가 도착했습니다.`);
+    buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''}에 새 메시지가 도착했습니다.`);
     return;
   }
   const preview = msg.text ? msg.text.slice(0, 28) : '그림을 보냈습니다.';
-  buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''} · ${msg.name}: ${preview}`);
+  buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''} ${msg.name}: ${preview}`);
 }
 const pictoChat = createPictoChat({ root: $('#win-pictochat'), toast, onIncoming: notifyPictoMessage });
 function openPictoChat() {
@@ -1366,7 +1366,7 @@ function renderAdminVisits() {
   setVisitsState('ready');
   $('#avxBody').hidden = false;
 
-  if (t.day) $('#avxSub').textContent = `KST ${String(t.day).slice(5).replace('-', '/')} 기준 · 최근 7일`;
+  if (t.day) $('#avxSub').textContent = `KST ${String(t.day).slice(5).replace('-', '/')} 기준, 최근 7일`;
 
   // KPI tiles
   $('#avxHuman').textContent = avxNum(t.humanVisits);
@@ -1381,8 +1381,8 @@ function renderAdminVisits() {
   bar.classList.toggle('empty', !people);
   bar.querySelector('.d').style.width = people ? `${deskPct}%` : '0';
   bar.querySelector('.m').style.width = people ? `${100 - deskPct}%` : '0';
-  bar.parentElement.title = people ? `데스크톱 ${deskPct}% · 모바일 ${100 - deskPct}%${dev.bot ? ` · 봇 ${avxNum(dev.bot)}` : ''}` : '';
-  $('#avxDevSub').textContent = `데스크톱 ${avxNum(desk)} · 모바일 ${avxNum(mob)}`;
+  bar.parentElement.title = people ? `데스크톱 ${deskPct}% / 모바일 ${100 - deskPct}%${dev.bot ? ` / 봇 ${avxNum(dev.bot)}` : ''}` : '';
+  $('#avxDevSub').textContent = `데스크톱 ${avxNum(desk)} / 모바일 ${avxNum(mob)}`;
 
   // 24h chart (stacked: human on the baseline, bot above)
   const hours = Array.from({ length: 24 }, (_, h) => {
@@ -1395,7 +1395,7 @@ function renderAdminVisits() {
   $('#avxChart').innerHTML = hours.map(x => {
     const tot = x.human + x.bot;
     const hp = x.human / peak * 100, bp = x.bot / peak * 100;
-    const tip = `${String(x.h).padStart(2, '0')}:00–${String(x.h).padStart(2, '0')}:59 · 사람 ${x.human} · 봇 ${x.bot}`;
+    const tip = `${String(x.h).padStart(2, '0')}:00–${String(x.h).padStart(2, '0')}:59 (사람 ${x.human}, 봇 ${x.bot})`;
     return `<div class="avx-col${isToday && x.h === nowH ? ' now' : ''}${isToday && x.h > nowH ? ' future' : ''}" title="${esc(tip)}">
       <div class="avx-stack" style="height:${tot ? Math.max(hp + bp, 4) : 0}%">
         ${x.bot ? `<i class="b" style="flex:${x.bot}"></i>` : ''}${x.human ? `<i class="h" style="flex:${x.human}"></i>` : ''}
@@ -1415,19 +1415,19 @@ function renderAdminVisits() {
     const human = Number(x.human) || 0, bot = Number(x.bot) || 0;
     wkHuman += human; wkBot += bot;
     const last = i === arr.length - 1;
-    return `<div class="avx-day${last ? ' today' : ''}${wd === '일' ? ' sun' : wd === '토' ? ' sat' : ''}" title="${esc(`${x.day} · 사람 ${human} · 봇/차단 ${bot} (403 차단 ${Number(x.blocked) || 0})`)}">
+    return `<div class="avx-day${last ? ' today' : ''}${wd === '일' ? ' sun' : wd === '토' ? ' sat' : ''}" title="${esc(`${x.day} (사람 ${human}, 봇/차단 ${bot}, 403 차단 ${Number(x.blocked) || 0})`)}">
       <span class="avx-day-lbl">${last ? '오늘' : esc(wd)}<small>${m ? `${m}/${dd}` : ''}</small></span>
       <b>${avxNum(human)}</b>
       <span class="avx-day-meter"><i style="width:${human / weekMax * 100}%"></i></span>
       <small class="avx-day-bot">봇 ${avxNum(bot)}</small>
     </div>`;
   }).join('') || '<p class="avx-none">7일 데이터 없음</p>';
-  $('#avxWeekTotal').textContent = daily.length ? `사람 ${avxNum(wkHuman)} · 봇/차단 ${avxNum(wkBot)}` : '';
+  $('#avxWeekTotal').textContent = daily.length ? `사람 ${avxNum(wkHuman)} / 봇/차단 ${avxNum(wkBot)}` : '';
 
   // referer chips
   const refs = Array.isArray(d.topReferers) ? d.topReferers.slice(0, 8) : [];
   $('#avxRefs').innerHTML = refs.length
-    ? refs.map(r => `<span class="avx-chip" title="${esc(r.name)} · ${avxNum(r.count)}회"><span class="avx-chip-name">${esc(r.name)}</span><b>${avxNum(r.count)}</b></span>`).join('')
+    ? refs.map(r => `<span class="avx-chip" title="${esc(r.name)} ${avxNum(r.count)}회"><span class="avx-chip-name">${esc(r.name)}</span><b>${avxNum(r.count)}</b></span>`).join('')
     : '<span class="avx-none">기록 없음</span>';
 
   renderAdminVisitsRecent();
@@ -1449,7 +1449,7 @@ function renderAdminVisitsRecent() {
     const kind = v.blocked ? 'blocked' : v.bot ? 'bot' : 'human';
     const badge = { blocked: '차단', bot: '봇', human: '사람' }[kind];
     const day = kstDayStr(v.ts);
-    const client = [v.browser, v.os].filter(Boolean).join(' · ') || (v.device === 'bot' ? '알 수 없는 봇' : '알 수 없음');
+    const client = [v.browser, v.os].filter(Boolean).join(' / ') || (v.device === 'bot' ? '알 수 없는 봇' : '알 수 없음');
     const uname = v.user && typeof v.user === 'object' ? v.user.name : v.user;
     const devIco = v.device === 'mobile' ? 'mob' : v.device === 'bot' || kind !== 'human' ? 'bot' : 'desk';
     const detail = kind === 'human'
@@ -1467,7 +1467,7 @@ function renderAdminVisitsRecent() {
       <span class="avx-badge k-${kind}">${badge}</span>
       <span class="avx-main">
         <span class="avx-line1"><code class="avx-ip">${esc(v.ip || '-')}</code><span class="avx-dev ${devIco}" aria-hidden="true"></span><span class="avx-client">${esc(client)}</span></span>
-        <span class="avx-line2">${esc(detail)}${v.host ? ` <span class="avx-host">· ${esc(v.host)}</span>` : ''}</span>
+        <span class="avx-line2">${esc(detail)}${v.host ? ` <span class="avx-host">(${esc(v.host)})</span>` : ''}</span>
       </span>
       ${uname ? `<span class="avx-user" title="로그인: ${esc(uname)}">${esc(uname)}</span>` : ''}
       ${v.counted ? '<span class="avx-counted" title="카운터 반영">✓</span>' : ''}
@@ -1632,7 +1632,7 @@ $('#authRegForm').addEventListener('submit', async e => {
       $('#authRegName').value = '';
       $('#authRegPw').value = '';
       showLoginForm();
-      showAuthError(data.message || '가입 신청 완료 · 관리자 승인 후 로그인할 수 있습니다');
+      showAuthError(data.message || '가입 신청이 완료되었습니다. 관리자 승인 후 로그인할 수 있습니다.');
       return;
     }
     if (!r.ok || !data.user) {

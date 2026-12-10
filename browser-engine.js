@@ -919,6 +919,31 @@ async function navigate(tab, body) {
   return tab.meta;
 }
 
+async function readSelectionText(page) {
+  return page.evaluate(() => {
+    function fromDoc(doc) {
+      if (!doc) return '';
+      const active = doc.activeElement;
+      if (active && active.tagName === 'IFRAME') {
+        try {
+          const inner = fromDoc(active.contentDocument);
+          if (inner) return inner;
+        } catch {}
+      }
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+        const start = active.selectionStart;
+        const end = active.selectionEnd;
+        if (typeof start === 'number' && typeof end === 'number' && end > start) {
+          return String(active.value || '').slice(start, end);
+        }
+      }
+      const win = doc.defaultView || window;
+      return String(win.getSelection?.()?.toString() || '');
+    }
+    return fromDoc(document);
+  }).catch(() => '');
+}
+
 async function sendInput(tab, body) {
   if (tab.sleeping || !tab.page) await wakeTab(tab);
   const { type, x, y } = body;
@@ -959,6 +984,13 @@ async function sendInput(tab, body) {
         await keyboard.down(modifier);
         tab.modifiers.add(modifier);
       }
+    }
+    const lowerKey = key.toLowerCase();
+    const copyCut = type === 'keydown' && !body.altKey && (lowerKey === 'c' || lowerKey === 'x')
+      && (body.ctrlKey || body.metaKey || tab.modifiers.has('Control') || tab.modifiers.has('Meta'));
+    if (copyCut) {
+      const selected = await readSelectionText(page);
+      if (selected) broadcast(tab, 'clipboard', { text: selected });
     }
     const numpad = typeof body.code === 'string' && /^Numpad(?:\d|Add|Subtract|Multiply|Divide|Decimal|Enter)$/.test(body.code);
     const resolvedKey = numpad ? body.code : key;

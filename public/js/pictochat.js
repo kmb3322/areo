@@ -321,7 +321,7 @@ export function createPictoChat({ root, toast, onIncoming }) {
       top.append(t);
     }
     const sub = document.createElement('small');
-    if (room.secret) sub.textContent = room.unlocked ? `열림 · 메시지 ${room.count}개` : `비밀번호 4자리 · 메시지 ${room.count}개`;
+    if (room.secret) sub.textContent = room.unlocked ? `열림 (메시지 ${room.count}개)` : `비밀번호 4자리 (메시지 ${room.count}개)`;
     else if (room.lastText) sub.textContent = `${room.lastName}: ${room.lastText}`;
     else sub.textContent = '누구나 들어올 수 있는 방';
     info.append(top, sub);
@@ -339,7 +339,7 @@ export function createPictoChat({ root, toast, onIncoming }) {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'pc-room-del';
-    del.textContent = '삭제';
+    del.innerHTML = '<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 1h1v1H1zM5 1h1v1H5zM2 2h1v1H2zM4 2h1v1H4zM3 3h1v1H3zM2 4h1v1H2zM4 4h1v1H4zM1 5h1v1H1zM5 5h1v1H5z" fill="currentColor"/></svg>';
     del.title = `${room.name || '비밀방'} 삭제`;
     del.setAttribute('aria-label', `${room.name || '비밀방'} 삭제`);
     del.addEventListener('click', event => {
@@ -413,10 +413,10 @@ export function createPictoChat({ root, toast, onIncoming }) {
     pinRoomName.hidden = !creating;
     pinRoomName.value = '';
     pinTitle.textContent = creating
-      ? '새 비밀방 · 비밀번호 4자리 정하기'
+      ? '새 비밀방 비밀번호 4자리'
       : deleting
-        ? `${mode.room.name} 삭제 · 비밀번호 4자리 입력 후 OK`
-        : `${mode.room.name} · 비밀번호 4자리`;
+        ? `${mode.room.name} 삭제 (비밀번호 4자리 입력 후 OK)`
+        : `${mode.room.name} 비밀번호 4자리`;
     setTimeout(() => (creating ? pinRoomName : pinInput).focus(), 30);
   }
 

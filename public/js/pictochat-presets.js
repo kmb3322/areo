@@ -43,9 +43,9 @@ const PALETTE = {
   D: '#3d1c22', // Loopy claws and feet
   // Pet stamps palette (Bichon & Russian Blue)
   q: '#e8eff8', // Bichon soft fluff shadow
-  z: '#7c8ba0', // Russian Blue silver-blue coat
-  u: '#a4b3c6', // Russian Blue silvery highlight
-  Z: '#566376', // Russian Blue deep shade
+  z: '#586475', // Russian Blue dark silver-blue coat
+  u: '#808da0', // Russian Blue silvery highlight
+  Z: '#353d4b', // Russian Blue deep charcoal shade
   v: '#52d660', // Russian Blue emerald eye
   V: '#228a38', // Russian Blue emerald eye shade
   // End additional palette

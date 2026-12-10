@@ -391,6 +391,8 @@ export function createIE6({ root }) {
         renderScrollbars();
       } else if (e === 'newtab') {
         if (tabs.size < MAX_TABS) select(rememberChromeMeta(d));
+      } else if (e === 'clipboard' && typeof d?.text === 'string' && d.text) {
+        writeHostClipboard(d.text);
       } else if (e === 'closed') {
         source = undefined;
         ws.close();
@@ -1244,6 +1246,26 @@ export function createIE6({ root }) {
     menubar?.querySelectorAll('.ie-menu').forEach(b => b.setAttribute('aria-expanded', 'false'));
   }
 
+  function writeHostClipboard(text) {
+    if (!text) return;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+    } else {
+      fallbackCopyText(text);
+    }
+  }
+  function fallbackCopyText(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    } catch {}
+  }
+
   function sendPageShortcut(key) {
     if (!active?.chromeId || viewingHome) return;
     sendInput({ type: 'keydown', key: 'Control', code: 'ControlLeft' });
@@ -1296,7 +1318,19 @@ export function createIE6({ root }) {
         { sep: true },
         { label: '잘라내기(T)', shortcut: 'Ctrl+X', disabled: !isWeb, run: () => sendPageShortcut('x') },
         { label: '복사(C)', shortcut: 'Ctrl+C', disabled: !isWeb, run: () => sendPageShortcut('c') },
-        { label: '붙여넣기(P)', shortcut: 'Ctrl+V', disabled: !isWeb, run: () => sendPageShortcut('v') },
+        {
+          label: '붙여넣기(P)', shortcut: 'Ctrl+V', disabled: !isWeb,
+          run: () => {
+            if (navigator.clipboard?.readText) {
+              navigator.clipboard.readText().then(text => {
+                if (text) sendInput({ type: 'text', text });
+                else sendPageShortcut('v');
+              }).catch(() => sendPageShortcut('v'));
+            } else {
+              sendPageShortcut('v');
+            }
+          },
+        },
         { sep: true },
         { label: '모두 선택(A)', shortcut: 'Ctrl+A', disabled: !isWeb, run: () => sendPageShortcut('a') },
       ];
@@ -1360,7 +1394,7 @@ export function createIE6({ root }) {
       {
         label: '단축키 안내',
         run: () => {
-          notice = 'Alt+←/→ 뒤로·앞으로 · F5 새로고침 · Ctrl+L 주소창 · Esc 중지';
+          notice = 'Alt+←/→ 뒤로/앞으로, F5 새로고침, Ctrl+L 주소창, Esc 중지';
           render();
         },
       },
@@ -1368,7 +1402,7 @@ export function createIE6({ root }) {
       {
         label: 'Internet Explorer 정보(A)',
         run: () => {
-          notice = 'Microsoft Internet Explorer 6 · Aero Chromium 원격 엔진 (최대 8탭)';
+          notice = 'Microsoft Internet Explorer 6 (Aero Chromium 원격 엔진, 최대 8탭)';
           render();
         },
       },

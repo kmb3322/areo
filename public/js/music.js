@@ -231,7 +231,7 @@ export function createMusicCenter({ root, toast, onPlayState }) {
           <img src="${esc(v.thumb)}" alt="" loading="lazy">
           <div class="ios-yt-info">
             <b>${esc(v.title)}</b>
-            <small>${esc(v.author)} · ${esc(v.duration)}</small>
+            <small>${esc(v.author)} (${esc(v.duration)})</small>
           </div>
           <button type="button" class="ios-add-btn"
             data-id="${esc(v.id)}" data-title="${esc(v.title)}" data-artist="${esc(v.author)}"

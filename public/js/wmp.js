@@ -186,7 +186,7 @@ export function createWMP({ root, toast }) {
         </div>
         <div class="wmp-cmeta">
           <b>${esc(v.title)}</b>
-          <small>${v.artist ? esc(v.artist) + ' · ' : ''}${v.builtin ? '내장' : '업로드'}</small>
+          <small>${v.artist ? esc(v.artist) + ' - ' : ''}${v.builtin ? '내장' : '업로드'}</small>
         </div>
         ${v.builtin ? '' : `<button type="button" class="wmp-del" data-del="${esc(v.id)}" title="삭제">×</button>`}
       </div>`).join('');
@@ -261,7 +261,7 @@ export function createWMP({ root, toast }) {
           </div>
           <div class="wmp-yt-meta">
             <b>${esc(v.title)}</b>
-            <small>${esc(v.author)}${v.views ? ' · ' + esc(v.views) : ''}</small>
+            <small>${esc(v.author)}${v.views ? ' - ' + esc(v.views) : ''}</small>
           </div>
         </button>`).join('');
     } catch {
