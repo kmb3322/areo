@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const util = require('util');
+const scryptAsync = util.promisify(crypto.scrypt);
 
 const DATA_DIR = path.join(__dirname, 'data');
 const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
@@ -39,9 +41,14 @@ function readJsonFile(filePath, fallback) {
 function writeJsonAtomic(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(value));
   fs.renameSync(tmp, filePath);
-  jsonCache.delete(filePath);
+  try {
+    const st = fs.statSync(filePath);
+    jsonCache.set(filePath, { stamp: st.mtimeMs + ':' + st.size, value: structuredClone(value) });
+  } catch {
+    jsonCache.delete(filePath);
+  }
 }
 
 function loadAccounts() {
@@ -62,16 +69,17 @@ function saveSessions(sessions) {
   writeJsonAtomic(SESSIONS_FILE, sessions);
 }
 
-function hashPassword(password, salt) {
-  return crypto.scryptSync(password, salt, 32).toString('hex');
+async function hashPassword(password, salt) {
+  const buf = await scryptAsync(password, salt, 32);
+  return buf.toString('hex');
 }
 
-function verifyPassword(password, salt, expectedHash) {
+async function verifyPassword(password, salt, expectedHash) {
   if (typeof password !== 'string' || typeof salt !== 'string' || typeof expectedHash !== 'string') {
     return false;
   }
   try {
-    const derived = Buffer.from(hashPassword(password, salt), 'hex');
+    const derived = Buffer.from(await hashPassword(password, salt), 'hex');
     const expected = Buffer.from(expectedHash, 'hex');
     if (derived.length !== expected.length) return false;
     return crypto.timingSafeEqual(derived, expected);
@@ -80,9 +88,9 @@ function verifyPassword(password, salt, expectedHash) {
   }
 }
 
-function isBootstrapPassword(password) {
+async function isBootstrapPassword(password) {
   const boot = readJsonFile(ADMIN_BOOTSTRAP_FILE, null);
-  return !!boot && verifyPassword(password, boot.salt, boot.hash);
+  return !!boot && await verifyPassword(password, boot.salt, boot.hash);
 }
 
 function isAdmin(acc) {
@@ -231,10 +239,10 @@ function getAccountById(id) {
   return loadAccounts().find(a => a.id === id) || null;
 }
 
-function findAccountByPassword(accounts, password, excludeId = null) {
+async function findAccountByPassword(accounts, password, excludeId = null) {
   for (const acc of accounts) {
     if (excludeId && acc.id === excludeId) continue;
-    if (verifyPassword(password, acc.salt, acc.passwordHash)) return acc;
+    if (await verifyPassword(password, acc.salt, acc.passwordHash)) return acc;
   }
   return null;
 }
@@ -284,12 +292,12 @@ async function authRouter(req, res, pathname, { send, readBody }) {
       return true;
     }
     const accounts = loadAccounts();
-    const matched = findAccountByPassword(accounts, password);
+    const matched = await findAccountByPassword(accounts, password);
     if (!matched) {
       sendJson(res, 401, { error: '비밀번호가 일치하는 계정이 없습니다' });
       return true;
     }
-    if (isBootstrapPassword(password) && (!matched.admin || !isApproved(matched))) {
+    if (await isBootstrapPassword(password) && (!matched.admin || !isApproved(matched))) {
       matched.admin = true;
       matched.approved = true;
       saveAccounts(accounts);
@@ -321,22 +329,26 @@ async function authRouter(req, res, pathname, { send, readBody }) {
       return true;
     }
     const accounts = loadAccounts();
-    if (findAccountByPassword(accounts, password)) {
+    if (await findAccountByPassword(accounts, password)) {
       sendJson(res, 409, { error: '이미 사용 중인 비밀번호입니다' });
       return true;
     }
     const salt = crypto.randomBytes(16).toString('hex');
+    const [passwordHash, bootAdmin] = await Promise.all([
+      hashPassword(password, salt),
+      isBootstrapPassword(password),
+    ]);
     const account = {
       id: 'u_' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex'),
       name,
-      passwordHash: hashPassword(password, salt),
+      passwordHash,
       salt,
       colorIndex: computeColorIndex(name),
       bio: '',
       mood: '',
       avatar: '',
-      admin: isBootstrapPassword(password),
-      approved: isBootstrapPassword(password),
+      admin: bootAdmin,
+      approved: bootAdmin,
       createdAt: new Date().toISOString(),
     };
     accounts.push(account);
@@ -379,14 +391,18 @@ async function authRouter(req, res, pathname, { send, readBody }) {
         sendJson(res, 400, { error: '비밀번호는 1~64자로 입력해 주세요' });
         return true;
       }
-      if (findAccountByPassword(accounts, nextPassword, target.id)) {
+      if (await findAccountByPassword(accounts, nextPassword, target.id)) {
         sendJson(res, 409, { error: '이미 사용 중인 비밀번호입니다' });
         return true;
       }
       const salt = crypto.randomBytes(16).toString('hex');
       target.salt = salt;
-      target.passwordHash = hashPassword(nextPassword, salt);
-      if (isBootstrapPassword(nextPassword)) {
+      const [nextHash, bootAdmin] = await Promise.all([
+        hashPassword(nextPassword, salt),
+        isBootstrapPassword(nextPassword),
+      ]);
+      target.passwordHash = nextHash;
+      if (bootAdmin) {
         target.admin = true;
         target.approved = true;
       }

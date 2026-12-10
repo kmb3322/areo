@@ -1,5 +1,6 @@
-// 추억 광장 — Wii Mii Channel / Nintendo 3DS StreetPass Mii Plaza inspired procedural Mii plaza.
+// 광장 — Authentic Nintendo Wii U WaraWara Plaza.
 import { sfx } from './sfx.js';
+import { hydrateMiiSVG } from './ffl-mii.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,10 +46,14 @@ const mix = (color, tint, amount) => {
   return `rgb(${channels.join(',')})`;
 };
 
+export function resolveMiiConfig(seed, mii) {
+  const base = defaultMii(seed);
+  return mii ? { ...base, ...mii } : base;
+}
+
 let avatarId = 0;
 export function avatarSVG(seed, { favoriteColor, mii } = {}) {
-  const base = defaultMii(seed);
-  const cfg = mii ? { ...base, ...mii } : base;
+  const cfg = resolveMiiConfig(seed, mii);
   const skin = SKIN[cfg.skin % SKIN.length] || SKIN[0];
   const hair = HAIR[cfg.hairColor % HAIR.length] || HAIR[0];
   const shirt = mii && Number.isInteger(mii.shirt)
@@ -188,25 +193,26 @@ export function avatarSVG(seed, { favoriteColor, mii } = {}) {
     <radialGradient id="${id}-cheek"><stop stop-color="#ff7a84" stop-opacity=".42"/><stop offset="1" stop-color="#ff8a92" stop-opacity="0"/></radialGradient>
     <clipPath id="${id}-hairline"><path d="${hairFront}"/></clipPath>
   </defs>
-  <!-- Classic short Mii trousers & simple rounded shoes -->
-  ${[25.5, 38.5].map((x, i) => `<g class="lg lg-${i ? 'r' : 'l'}">
-    <rect x="${x - 4.2}" y="81" width="8.4" height="17.5" rx="4" fill="${fill('pants')}"/>
-    <ellipse cx="${x}" cy="99.5" rx="6.2" ry="3.6" fill="${fill('shoe')}"/>
+  <!-- Authentic Wii U Mii straight trousers & rounded shoes -->
+  ${[27, 37].map((x, i) => `<g class="lg lg-${i ? 'r' : 'l'}">
+    <rect x="${x - 3.6}" y="79" width="7.2" height="19.5" rx="3.2" fill="${fill('pants')}"/>
+    <ellipse cx="${x}" cy="99.5" rx="5.2" ry="3.1" fill="${fill('shoe')}"/>
   </g>`).join('')}
-  <!-- Iconic Wii / 3DS detached floating spherical Mii hands -->
+  <!-- Authentic Wii U Mii connected long-sleeve arms + spherical hands -->
   <g class="arm-l">
-    <circle cx="12.5" cy="76" r="4.8" fill="${fill('skin')}"/>
+    <path d="M26.5 62.5C21.5 63.5 17.6 70.5 15.2 79.2L20.4 80.6C22.2 74 24.4 68.8 27.5 66.2Z" fill="${fill('shirt')}"/>
+    <circle cx="17.4" cy="80.8" r="3.4" fill="${fill('skin')}"/>
   </g>
   <g class="arm-r">
-    <circle cx="51.5" cy="76" r="4.8" fill="${fill('skin')}"/>
+    <path d="M37.5 62.5C42.5 63.5 46.4 70.5 48.8 79.2L43.6 80.6C41.8 74 39.6 68.8 36.5 66.2Z" fill="${fill('shirt')}"/>
+    <circle cx="46.6" cy="80.8" r="3.4" fill="${fill('skin')}"/>
   </g>
-  <!-- Iconic slim tapered Wii / 3DS Mii capsule torso -->
-  <path d="M19.5 83C20.2 66 24 60 32 60C40 60 43.8 66 44.5 83C41.5 86.5 22.5 86.5 19.5 83Z" fill="${fill('shirt')}"/>
-  <!-- Clean Mii shirt collar shadow & specular -->
-  <path d="M25.5 60.8Q32 65.5 38.5 60.8" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="1.6" stroke-linecap="round"/>
-  <!-- Short Mii neck -->
-  <rect x="28" y="51" width="8" height="11" rx="3" fill="${fill('skin')}"/>
-  <ellipse cx="32" cy="56" rx="4.2" ry="2.2" fill="#5e3228" opacity=".22"/>
+  <!-- Authentic Wii U Mii slim tapered torso -->
+  <path d="M22.5 81.5C22.8 66.5 25.4 59.8 32 59.8C38.6 59.8 41.2 66.5 41.5 81.5C39 83.8 25 83.8 22.5 81.5Z" fill="${fill('shirt')}"/>
+  <!-- Subtle neck tucked cleanly under chin -->
+  <rect x="29.2" y="55" width="5.6" height="6.5" rx="2.4" fill="${fill('skin')}"/>
+  <!-- Head group (hydrated asynchronously with authentic Wii U FFL.js 3D Mii head) -->
+  <g class="mii-head-layer">
   <!-- Hair back -->
   <g fill="${fill('hair')}">${hairBack}</g>
   <!-- Big iconic Mii head & round ears -->
@@ -231,6 +237,7 @@ export function avatarSVG(seed, { favoriteColor, mii } = {}) {
     <path d="M14 17Q25 8 42 12" stroke-opacity=".18" stroke-width="3.8"/>
   </g>
   ${hairStyle === 7 ? `<path d="M8 23.5Q34 21 55 23.5Q61 25 61.5 27.8Q35 25.8 9 28.8Z" fill="${fill('shirt')}" stroke="#18243a" stroke-opacity=".28"/>` : ''}
+  </g>
 </svg>`;
 }
 
@@ -284,21 +291,25 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
   let avs = [], raf = 0, last = 0, isOpen = false, talkTimer = 0, selected = null;
   let linedUp = false;
   let floor, fountain;
-  floorEl.innerHTML = mosaicSVG();
+  floorEl.innerHTML = '';
 
   function measure() {
-    const f = floorEl.getBoundingClientRect(), basin = fountainEl.getBoundingClientRect();
-    floor = { cx: f.left + f.width / 2, cy: f.top + f.height / 2, rx: f.width / 2 * .9, ry: f.height / 2 * .86, top: f.top, bottom: f.bottom };
-    fountain = { x: basin.left + basin.width / 2, y: basin.top + basin.height * .81, rx: basin.width * .44 + 10, ry: basin.height * .17 + 6 };
-    fountainEl.style.zIndex = Math.round(fountain.y + basin.height * .07);
+    const r = root.getBoundingClientRect();
+    const w = r.width || innerWidth;
+    const h = r.height || innerHeight;
+    floor = {
+      cx: w * 0.5,
+      cy: h * 0.68,
+      rx: Math.min(w * 0.41, 560),
+      ry: Math.min(h * 0.17, 155),
+      top: h * 0.50,
+      bottom: h * 0.87,
+    };
+    fountain = { x: -9999, y: -9999, rx: 1, ry: 1 };
   }
 
-  function clearsFountain(from, to) {
-    const { x, y, rx, ry } = fountain;
-    const ax = (from.x - x) / rx, ay = (from.y - y) / ry;
-    const dx = (to.x - from.x) / rx, dy = (to.y - from.y) / ry;
-    const fraction = clamp(-(ax * dx + ay * dy) / (dx * dx + dy * dy || 1), 0, 1);
-    return Math.hypot(ax + dx * fraction, ay + dy * fraction) > 1;
+  function clearsFountain() {
+    return true;
   }
 
   function randomSpot(r, from) {
@@ -399,10 +410,15 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
       el.className = 'av' + (p.me ? ' me' : '');
       const shirtHex = p.mii && Number.isInteger(p.mii.shirt) ? SHIRT[p.mii.shirt % SHIRT.length] : p.color;
       const tagStyle = shirtHex && !p.me ? ` style="background:${esc(shirtHex)};border-color:rgba(255,255,255,.85)"` : '';
+      const avatarSeed = p.id || (p.name + (p.me ? '*' : ''));
       el.innerHTML = `<div class="av-shadow"></div>
-        <div class="av-bubble">${photo ? `<img src="${esc(photo.thumb || photo.src)}" alt="">` : ''}${p.text ? `<p>${esc(p.mood ? p.mood + ' ' : '')}${esc(p.text)}</p>` : ''}</div>
-        <button type="button" class="av-body" aria-label="${esc(p.name)}">${avatarSVG(p.id || (p.name + (p.me ? '*' : '')), { favoriteColor: p.color, mii: p.mii })}</button>
+        <div class="av-bubble">
+          <span class="av-bname">${esc(p.name)}</span>
+          <div class="av-bbody">${photo ? `<img src="${esc(photo.thumb || photo.src)}" alt="">` : ''}${p.text ? `<p>${esc(p.mood ? p.mood + ' ' : '')}${esc(p.text)}</p>` : `<p>${esc(p.mood || '광장 산책 중!')}</p>`}</div>
+        </div>
+        <button type="button" class="av-body" aria-label="${esc(p.name)}">${avatarSVG(avatarSeed, { favoriteColor: p.color, mii: p.mii })}</button>
         <span class="av-tag"${tagStyle}>${esc(p.name)}</span>`;
+      hydrateMiiSVG(el, resolveMiiConfig(avatarSeed, p.mii));
       world.appendChild(el);
       const angle = (i + .35 + r() * .28) / list.length * Math.PI * 2;
       const radius = .65 + r() * .16;
@@ -469,9 +485,25 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
   addEventListener('pointerup', () => { setTimeout(() => { ld = null; }, 0); });
   addEventListener('pointercancel', () => { ld = null; });
   line.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { line.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  const bgmBtn = root.querySelector('#pzBgmBtn');
+  function syncBgmBtn() {
+    if (!bgmBtn) return;
+    const on = sfx.bgmOn;
+    bgmBtn.classList.toggle('on', on);
+    bgmBtn.textContent = on ? '🔊 BGM' : '🔇 BGM';
+  }
+  if (bgmBtn) {
+    syncBgmBtn();
+    bgmBtn.addEventListener('click', () => {
+      sfx.pcTick();
+      sfx.toggleBgm();
+      syncBgmBtn();
+    });
+  }
   clips.addEventListener('click', e => {
     if (ld?.moved) return;
-    const b = e.target.closest('.pz-pol'); if (b) onPhoto(+b.dataset.i, getPhotos());
+    const b = e.target.closest('.pz-pol');
+    if (b) { sfx.pcClick(); onPhoto(+b.dataset.i, getPhotos()); }
   });
   root.querySelector('#pzPhoto').addEventListener('click', () => {
     if (!selected?.photo) return;
@@ -501,6 +533,9 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
   function open() {
     if (isOpen) return;
     isOpen = true; root.hidden = false; root.classList.remove('out'); card.hidden = true;
+    sfx.pcChime();
+    sfx.bgm('plaza');
+    syncBgmBtn();
     measure(); build(); rotateTalk();
     last = performance.now(); raf = requestAnimationFrame(frame);
     talkTimer = setInterval(rotateTalk, 5200);
@@ -508,6 +543,7 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
   function close() {
     if (!isOpen) return;
     isOpen = false; root.classList.add('out');
+    sfx.bgm(null);
     selected = null;
     cancelAnimationFrame(raf); clearInterval(talkTimer);
     setTimeout(() => { if (!isOpen) { root.hidden = true; world.innerHTML = ''; avs = []; } }, 300);

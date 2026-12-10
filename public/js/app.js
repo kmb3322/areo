@@ -1,6 +1,7 @@
 import { createFlip } from './flip3d.js';
 import { createAssistant } from './assistant.js';
-import { createPlaza, avatarSVG, defaultMii, MII_PALETTES, MII_LIMITS } from './plaza.js';
+import { createPlaza, avatarSVG, defaultMii, resolveMiiConfig, MII_PALETTES, MII_LIMITS } from './plaza.js';
+import { hydrateMiiSVG, renderMiiHead } from './ffl-mii.js';
 import { createMusicCenter } from './music.js';
 import { createYouTubeApp } from './youtube-app.js';
 import { createWMP } from './wmp.js';
@@ -549,7 +550,7 @@ const DESK = [
   { id: 'pictochat', label: 'PictoChat', ico: 'ico-pictochat' },
   { id: 'music', label: '음악', ico: 'ico-music' },
   { id: 'youtube', label: 'YouTube', ico: 'ico-youtube' },
-  { id: 'plaza', label: '추억 광장', ico: 'ico-plaza' },
+  { id: 'plaza', label: '광장', ico: 'ico-plaza' },
   { id: 'guest', label: '방명록', ico: 'ico-guest' },
   { id: 'profile', label: '프로필', ico: 'ico-hompy' },
   { id: 'backgrounds', label: '배경화면', ico: 'ico-wall' },
@@ -1784,72 +1785,199 @@ const buddy = createAssistant({
   onSelect: id => store.set('assistant', id),
 });
 
-/* ============================================================ Mii Maker (inside #win-profile) */
+/* ============================================================ Wii U Mii Maker (inside Mii Plaza) */
+const WIIU_MII_CATS = [
+  { id: 'face', label: '얼굴', ico: '<svg viewBox="0 0 28 28"><path d="M14 4C8.8 4 5.5 7.8 5.5 13c0 5.5 4.2 10.5 8.5 11 4.3-.5 8.5-5.5 8.5-11C22.5 7.8 19.2 4 14 4z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="11" cy="12.5" r="1.4" fill="currentColor"/><circle cx="17" cy="12.5" r="1.4" fill="currentColor"/><path d="M11 17c1.6 1.6 4.4 1.6 6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', part: 'head', names: ['둥근형', '계란형', '각진형', '통통형'], color: 'skin', colorLbl: '피부색', extra: 'blush' },
+  { id: 'hair', label: '헤어', ico: '<svg viewBox="0 0 28 28"><path d="M6 15c0-6 3.5-10 8-10s8 4 8 10c0 5.2-3.5 9-8 9s-8-3.8-8-9z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M6 14c1-5 4-8.5 8-8.5s7 3.5 8 8.5c-2.5-2.5-5-4-8-1.5-3-2.5-5.5-1-8 1.5z" fill="currentColor"/></svg>', part: 'hair', names: ['숏컷', '단발', '긴머리', '스파이키', '만두머리', '아프로', '가르마', '모자'], color: 'hairColor', colorLbl: '머리색' },
+  { id: 'brow', label: '눈썹', ico: '<svg viewBox="0 0 28 28"><path d="M3 12l9 4-1 2.2-8-3.4zM25 12l-9 4 1 2.2 8-3.4z" fill="currentColor"/></svg>', part: 'brow', names: ['아치형', '일자형', '각진형'] },
+  { id: 'eye', label: '눈', ico: '<svg viewBox="0 0 28 28"><ellipse cx="9" cy="14" rx="4.5" ry="3.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="14" r="1.6" fill="currentColor"/><ellipse cx="19" cy="14" rx="4.5" ry="3.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="14" r="1.6" fill="currentColor"/></svg>', part: 'eye', names: ['기본', '웃는눈', '아몬드', '시크', '동글'] },
+  { id: 'nose', label: '코', ico: '<svg viewBox="0 0 28 28"><path d="M15.5 6l-4.5 11.5c-.6 1.5.5 3.2 2.2 3.2h3.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>', part: 'nose', names: ['삼각코', '단추코', '부드러운코'] },
+  { id: 'mouth', label: '입', ico: '<svg viewBox="0 0 28 28"><path d="M6 14c2.5-3 5.2-3.2 8-1.2 2.8-2 5.5-1.8 8 1.2-2.8 4-5.4 5.5-8 5.5S8.8 18 6 14z" fill="currentColor"/><line x1="6.5" y1="14" x2="21.5" y2="14" stroke="#4eb310" stroke-width="1.4"/></svg>', part: 'mouth', names: ['활짝미소', '싱긋', '부드러운입', '기본입', '장난기'] },
+  { id: 'glasses', label: '안경', ico: '<svg viewBox="0 0 28 28"><circle cx="9" cy="13" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="13" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><line x1="13.2" y1="13" x2="14.8" y2="13" stroke="currentColor" stroke-width="2"/><path d="M9.5 21c1.8-1.4 3.2-1.4 4.5-.5 1.3-.9 2.7-.9 4.5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', boolPart: 'glasses', names: ['안경 없음', '안경 착용'] },
+  { id: 'outfit', label: '의상', ico: '<svg viewBox="0 0 28 28"><circle cx="14" cy="8.5" r="3.6" fill="currentColor"/><path d="M10.5 14h7l-.8 9.5h-5.4z" fill="currentColor"/></svg>', color: 'shirt', colorLbl: '셔츠 색' },
+];
 let miiDraft = defaultMii('guest');
-function renderMiiMaker() {
+let miiActiveCat = 'face';
+let miiYaw = 0;
+
+function renderMiiStage() {
   const preview = $('#miiPreview');
   if (!preview) return;
-  preview.innerHTML = avatarSVG(currentUser?.id || 'me', { mii: miiDraft });
-  for (const key of ['skin', 'hairColor', 'shirt']) {
-    const box = $(`.mii-swatches[data-mii-swatch="${key}"]`);
-    if (!box) continue;
-    box.querySelectorAll('.mii-sw').forEach((btn, idx) => btn.classList.toggle('on', idx === miiDraft[key]));
-  }
-  for (const key of ['head', 'hair', 'eye', 'brow', 'nose', 'mouth']) {
-    const val = $(`[data-mii-val="${key}"]`);
-    if (val) val.textContent = String((miiDraft[key] ?? 0) + 1);
-  }
-  const g = $('#miiGlasses'), bl = $('#miiBlush');
-  if (g) g.checked = !!miiDraft.glasses;
-  if (bl) bl.checked = !!miiDraft.blush;
+  const seed = currentUser?.id || 'me';
+  preview.innerHTML = avatarSVG(seed, { mii: miiDraft });
+  hydrateMiiSVG(preview, resolveMiiConfig(seed, miiDraft), { yaw: miiYaw });
 }
+
+function renderMiiMaker() {
+  renderMiiStage();
+  const cat = WIIU_MII_CATS.find(c => c.id === miiActiveCat) || WIIU_MII_CATS[0];
+  const titleEl = $('#miiCatTitle');
+  if (titleEl) titleEl.textContent = cat.label;
+
+  const tabsEl = $('#miiCatTabs');
+  if (tabsEl) {
+    tabsEl.querySelectorAll('.wiiu-tab').forEach(btn => {
+      const on = btn.dataset.cat === cat.id;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  const grid = $('#miiPartGrid');
+  if (grid) {
+    if (cat.part) {
+      const limit = MII_LIMITS[cat.part] || cat.names.length;
+      const cur = miiDraft[cat.part] ?? 0;
+      grid.hidden = false;
+      grid.innerHTML = Array.from({ length: limit }, (_, i) => `
+        <button type="button" class="wiiu-tile${i === cur ? ' on' : ''}" data-part="${cat.part}" data-val="${i}">
+          <img class="wiiu-tile-thumb" alt="">
+          <span class="wiiu-tile-lbl">${cat.names[i] || `${cat.label} ${i + 1}`}</span>
+        </button>`).join('');
+      const seed = currentUser?.id || 'me';
+      grid.querySelectorAll('.wiiu-tile').forEach((btn, i) => {
+        const img = btn.querySelector('.wiiu-tile-thumb');
+        const sampleCfg = resolveMiiConfig(seed, { ...miiDraft, [cat.part]: i });
+        void renderMiiHead(sampleCfg).then(url => { if (img && url) img.src = url; }).catch(() => {});
+      });
+    } else if (cat.boolPart) {
+      const cur = miiDraft[cat.boolPart] ? 1 : 0;
+      grid.hidden = false;
+      grid.innerHTML = [0, 1].map(i => `
+        <button type="button" class="wiiu-tile${i === cur ? ' on' : ''}" data-bool="${cat.boolPart}" data-val="${i}">
+          <img class="wiiu-tile-thumb" alt="">
+          <span class="wiiu-tile-lbl">${cat.names[i]}</span>
+        </button>`).join('');
+      const seed = currentUser?.id || 'me';
+      grid.querySelectorAll('.wiiu-tile').forEach((btn, i) => {
+        const img = btn.querySelector('.wiiu-tile-thumb');
+        const sampleCfg = resolveMiiConfig(seed, { ...miiDraft, [cat.boolPart]: !!i });
+        void renderMiiHead(sampleCfg).then(url => { if (img && url) img.src = url; }).catch(() => {});
+      });
+    } else {
+      grid.hidden = true;
+      grid.innerHTML = '';
+    }
+  }
+
+  const colorBar = $('#miiColorBar');
+  const colorLbl = $('#miiColorLbl');
+  const swatches = $('#miiColorSwatches');
+  if (colorBar && swatches) {
+    if (cat.color) {
+      const paletteMap = { skin: MII_PALETTES.SKIN, hairColor: MII_PALETTES.HAIR, shirt: MII_PALETTES.SHIRT };
+      const colors = paletteMap[cat.color] || [];
+      colorBar.hidden = false;
+      if (colorLbl) colorLbl.textContent = cat.colorLbl || '색상';
+      swatches.dataset.miiSwatch = cat.color;
+      swatches.innerHTML = colors.map((hex, i) =>
+        `<button type="button" class="mii-sw${i === (miiDraft[cat.color] ?? 0) ? ' on' : ''}" data-idx="${i}" style="background:${hex}" aria-label="${cat.color} ${i + 1}"></button>`
+      ).join('');
+    } else {
+      colorBar.hidden = true;
+      swatches.innerHTML = '';
+    }
+  }
+
+  const extraBar = $('#miiExtraBar');
+  if (extraBar) {
+    if (cat.extra === 'blush') {
+      extraBar.hidden = false;
+      extraBar.innerHTML = `<button type="button" class="wiiu-pill-toggle${miiDraft.blush ? ' on' : ''}" id="miiBlushToggle">${miiDraft.blush ? '🌸 볼터치 켜짐' : '볼터치 끄기'}</button>`;
+    } else {
+      extraBar.hidden = true;
+      extraBar.innerHTML = '';
+    }
+  }
+}
+
 function syncMiiMaker(user) {
   if (!user) return;
   miiDraft = user.mii ? { ...defaultMii(user.id), ...user.mii } : defaultMii(user.id);
+  miiYaw = 0;
   renderMiiMaker();
 }
+
 (() => {
-  const map = { skin: MII_PALETTES.SKIN, hairColor: MII_PALETTES.HAIR, shirt: MII_PALETTES.SHIRT };
-  for (const [key, colors] of Object.entries(map)) {
-    const box = $(`.mii-swatches[data-mii-swatch="${key}"]`);
-    if (!box) continue;
-    box.innerHTML = colors.map((hex, i) => `<button type="button" class="mii-sw" data-idx="${i}" style="background:${hex}" aria-label="${key} ${i + 1}"></button>`).join('');
-    box.addEventListener('click', e => {
-      const btn = e.target.closest('.mii-sw'); if (!btn) return;
-      sfx.tick();
-      miiDraft[key] = +btn.dataset.idx;
+  const tabsEl = $('#miiCatTabs');
+  if (tabsEl) {
+    tabsEl.innerHTML = WIIU_MII_CATS.map(c =>
+      `<button type="button" class="wiiu-tab" role="tab" data-cat="${c.id}" title="${c.label}" aria-label="${c.label}">${c.ico}</button>`
+    ).join('');
+    tabsEl.addEventListener('click', e => {
+      const btn = e.target.closest('.wiiu-tab'); if (!btn) return;
+      sfx.pcTick();
+      miiActiveCat = btn.dataset.cat;
       renderMiiMaker();
     });
   }
-  $$('.mii-step[data-mii-step]').forEach(row => {
-    const key = row.dataset.miiStep;
-    const limit = MII_LIMITS[key] || 1;
-    row.addEventListener('click', e => {
-      const btn = e.target.closest('button[data-dir]'); if (!btn) return;
-      sfx.tick();
-      miiDraft[key] = mod((miiDraft[key] ?? 0) + (+btn.dataset.dir), limit);
-      renderMiiMaker();
-    });
+
+  $('#miiPartGrid')?.addEventListener('click', e => {
+    const btn = e.target.closest('.wiiu-tile'); if (!btn) return;
+    sfx.pcClick();
+    if (btn.dataset.part) miiDraft[btn.dataset.part] = +btn.dataset.val;
+    else if (btn.dataset.bool) miiDraft[btn.dataset.bool] = btn.dataset.val === '1';
+    renderMiiMaker();
   });
-  $('#miiGlasses')?.addEventListener('change', e => { sfx.tick(); miiDraft.glasses = e.target.checked; renderMiiMaker(); });
-  $('#miiBlush')?.addEventListener('change', e => { sfx.tick(); miiDraft.blush = e.target.checked; renderMiiMaker(); });
+
+  $('#miiColorSwatches')?.addEventListener('click', e => {
+    const btn = e.target.closest('.mii-sw'); if (!btn) return;
+    const key = e.currentTarget.dataset.miiSwatch;
+    if (!key) return;
+    sfx.pcTick();
+    miiDraft[key] = +btn.dataset.idx;
+    renderMiiMaker();
+  });
+
+  $('#miiExtraBar')?.addEventListener('click', e => {
+    if (!e.target.closest('#miiBlushToggle')) return;
+    sfx.pcTick();
+    miiDraft.blush = !miiDraft.blush;
+    renderMiiMaker();
+  });
+
+  $('#miiTurnLeft')?.addEventListener('click', () => {
+    sfx.pcTick();
+    miiYaw = Math.max(-70, miiYaw - 35);
+    renderMiiStage();
+  });
+  $('#miiTurnRight')?.addEventListener('click', () => {
+    sfx.pcTick();
+    miiYaw = Math.min(70, miiYaw + 35);
+    renderMiiStage();
+  });
+  $('#miiTurnReset')?.addEventListener('click', () => {
+    sfx.pcTick();
+    miiYaw = 0;
+    renderMiiStage();
+  });
+
   $('#miiRandomBtn')?.addEventListener('click', () => {
     sfx.mii();
     miiDraft = defaultMii(String(Date.now()) + Math.random());
     renderMiiMaker();
   });
+
+  const closeMaker = () => {
+    sfx.pcClose();
+    const modal = $('#miiMaker');
+    if (modal) modal.hidden = true;
+    if (plaza?.isOpen) sfx.bgm('plaza');
+  };
+  $('#miiCloseBtn')?.addEventListener('click', closeMaker);
+  $('#miiCancelBtn')?.addEventListener('click', closeMaker);
+
   $('#pzEditMii')?.addEventListener('click', () => {
     if (!requireLogin('Mii를 꾸미려면 프로필 로그인을 해주세요')) return;
     sfx.pcClick();
     syncMiiMaker(currentUser);
     const modal = $('#miiMaker');
-    if (modal) modal.hidden = !modal.hidden;
+    if (modal) {
+      modal.hidden = !modal.hidden;
+      sfx.bgm(modal.hidden ? 'plaza' : 'miimaker');
+    }
   });
-  $('#miiCloseBtn')?.addEventListener('click', () => {
-    sfx.pcClose();
-    const modal = $('#miiMaker');
-    if (modal) modal.hidden = true;
-  });
+
   $('#miiSaveBtn')?.addEventListener('click', async () => {
     if (!currentUser) return;
     try {
@@ -1864,6 +1992,7 @@ function syncMiiMaker(user) {
       setCurrentUser(data.user);
       const modal = $('#miiMaker');
       if (modal) modal.hidden = true;
+      if (plaza?.isOpen) sfx.bgm('plaza');
       await loadPlazaFeed();
       plaza.refresh();
       toast('Mii가 저장되었습니다');

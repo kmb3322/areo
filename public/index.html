@@ -353,9 +353,9 @@
           <button type="button" class="ie-tbtn ie-nav" id="ieBack" title="뒤로"><span class="ie-gbtn ie-g-back"></span><span class="ie-lbl">뒤로</span><span class="ie-drop"></span></button>
           <button type="button" class="ie-tbtn ie-nav" id="ieFwd" title="앞으로"><span class="ie-gbtn ie-g-fwd"></span><span class="ie-drop"></span></button>
           <span class="ie-sep"></span>
-          <button type="button" class="ie-tbtn" id="ieStop" title="중지"><span class="ie-ti ie-i-stop"></span><span class="ie-lbl">중지</span></button>
-          <button type="button" class="ie-tbtn" id="ieReload" title="새로 고침"><span class="ie-ti ie-i-reload"></span><span class="ie-lbl">새로 고침</span></button>
-          <button type="button" class="ie-tbtn" id="ieHome" title="홈"><span class="ie-ti ie-i-home"></span><span class="ie-lbl">홈</span></button>
+          <button type="button" class="ie-tbtn" id="ieStop" title="중지"><span class="ie-ti ie-i-stop"></span></button>
+          <button type="button" class="ie-tbtn" id="ieReload" title="새로 고침"><span class="ie-ti ie-i-reload"></span></button>
+          <button type="button" class="ie-tbtn" id="ieHome" title="홈"><span class="ie-ti ie-i-home"></span></button>
           <button type="button" class="ie-tbtn" id="ieNewTabBtn" title="새 탭"><span class="ie-ti ie-i-tab"></span><span class="ie-lbl">새 탭</span></button>
         </div>
         <div class="ie-addrbar">
@@ -368,6 +368,7 @@
         <div class="ie-linksbar">
           <span class="ie-bar-lbl">연결</span>
           <div class="ie-links" id="ieLinks"></div>
+          <button type="button" class="ie-chev" id="ieLinksMore" title="연결 더 보기" hidden>»</button>
         </div>
         <div class="ie-tabbar">
           <div class="ie-tabs" id="ieTabs" role="tablist" aria-label="탭"></div>
@@ -434,6 +435,18 @@
               <footer class="ie-sp-foot">홈 페이지를 바꾸려면 도구(T) &gt; 인터넷 옵션을 선택하십시오.</footer>
             </main>
           </div>
+        </div>
+        <div class="ie-popup" id="ieCtx" role="menu" hidden></div>
+        <div class="ie-dlg-wrap" id="ieFavDlg" hidden>
+          <form class="ie-dlg" id="ieFavForm" role="dialog" aria-modal="true" aria-labelledby="ieFavDlgTitle">
+            <div class="ie-dlg-cap"><span id="ieFavDlgTitle">즐겨찾기 추가</span><button type="button" class="ie-dlg-x" data-dlg-cancel aria-label="닫기"></button></div>
+            <div class="ie-dlg-body">
+              <div class="ie-dlg-intro"><i class="ie-dlg-star" aria-hidden="true"></i><p id="ieFavDesc">Internet Explorer에서 이 페이지를 즐겨찾기 목록에 추가합니다.</p></div>
+              <div class="ie-dlg-row"><label for="ieFavName">이름(<u>N</u>):</label><input id="ieFavName" maxlength="64" autocomplete="off" spellcheck="false"></div>
+              <div class="ie-dlg-row"><label for="ieFavFolder">만들 위치(<u>I</u>):</label><select id="ieFavFolder"><option value="links">연결</option><option value="favs">즐겨찾기</option></select></div>
+              <div class="ie-dlg-btns"><button type="submit" class="ie-dlg-btn">확인</button><button type="button" class="ie-dlg-btn" data-dlg-cancel>취소</button></div>
+            </div>
+          </form>
         </div>
         <footer class="ie-statusbar">
           <span class="ie-st-main"><span class="ie-st-ico ico-ie6"></span><span id="ieStatus">완료</span></span>
@@ -776,179 +789,56 @@
   </div>
 </main>
 
-<!-- ============ 추억 광장 (memory plaza) ============ -->
+<!-- ============ 광장 (Frutiger Aero Outdoor Park + Wii U Plaza) ============ -->
 <div id="plaza" class="plaza" hidden>
-  <div class="pz-sky" aria-hidden="true">
-    <div class="pz-sun"></div><div class="pz-flare"></div>
-    <div class="pz-cloud c1"></div><div class="pz-cloud c2"></div><div class="pz-cloud c3"></div><div class="pz-cloud c4"></div>
-    <div class="pz-petals"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  </div>
-  <div class="pz-ground" aria-hidden="true">
-    <svg class="pz-scenery" viewBox="0 0 1400 350" preserveAspectRatio="xMidYMid slice">
-      <defs>
-        <linearGradient id="pzDistantHill" x2="0" y2="1">
-          <stop stop-color="#bfe9ad"/><stop offset="1" stop-color="#88d0ac"/>
-        </linearGradient>
-        <linearGradient id="pzNearHill" x2=".1" y2="1">
-          <stop stop-color="#bbeb7e"/><stop offset=".48" stop-color="#70c46c"/><stop offset="1" stop-color="#43a66c"/>
-        </linearGradient>
-        <linearGradient id="pzMeadow" x1="0" y1="0" x2=".28" y2="1">
-          <stop stop-color="#bde87a"/><stop offset=".55" stop-color="#80c94d"/><stop offset="1" stop-color="#63b443"/>
-        </linearGradient>
-        <linearGradient id="pzStone" x2=".65" y2="1">
-          <stop stop-color="#ffffe5"/><stop offset=".48" stop-color="#f8e8bb"/><stop offset="1" stop-color="#b69562"/>
-        </linearGradient>
-        <linearGradient id="pzBark" x2="1" y2=".35">
-          <stop stop-color="#cb9c57"/><stop offset=".38" stop-color="#9f733c"/><stop offset="1" stop-color="#574a2a"/>
-        </linearGradient>
-        <radialGradient id="pzCanopy" cx=".32" cy=".24" r=".78">
-          <stop stop-color="#e5fba0"/><stop offset=".38" stop-color="#9ed951"/><stop offset=".74" stop-color="#56b341"/><stop offset="1" stop-color="#238660"/>
-        </radialGradient>
-        <radialGradient id="pzBush" cx=".35" cy=".2" r=".84">
-          <stop stop-color="#d9f790"/><stop offset=".4" stop-color="#9fd94b"/><stop offset="1" stop-color="#389747"/>
-        </radialGradient>
-        <g id="pzTreeShape">
-          <ellipse cy="4" rx="49" ry="10" fill="#276038" opacity=".19"/>
-          <path d="M-7 3Q-1-23-8-60L6-65Q1-35 13-30L23-45L29-42L14-20Q9-13 12 3Z" fill="url(#pzBark)"/>
-          <path d="M-47-46C-58-61-51-85-36-91C-39-111-20-125-4-120C12-132 36-116 37-98C56-94 65-74 55-59C57-37 34-27 17-35C3-22-21-27-28-36Q-43-34-47-46Z" fill="url(#pzCanopy)"/>
-          <path d="M-31-86C-32-102-15-114 3-111C15-112 26-104 24-96C20-88 7-93-4-87C-16-81-28-77-31-86Z" fill="#fcffdc" opacity=".16"/>
-          <path d="M-44-62Q-39-43-21-46M20-40Q46-36 51-59" fill="none" stroke="#297f49" stroke-width="2" opacity=".24"/>
-        </g>
-        <g id="pzShrubShape">
-          <ellipse cy="2" rx="32" ry="6" fill="#306a32" opacity=".18"/>
-          <path d="M-32-6Q-34-20-20-24Q-13-35 0-26Q15-34 21-20Q36-15 34-5Q32 5 0 4Q-32 4-32-6Z" fill="url(#pzBush)"/>
-          <path d="M-25-13Q-19-25-8-21M2-20Q9-26 15-20" fill="none" stroke="#fbffca" stroke-width="2" stroke-linecap="round" opacity=".55"/>
-        </g>
-        <g id="pzRailSection" fill="url(#pzStone)" stroke="#ac955e" stroke-width=".65">
-          <path d="M0 6H56V10H0ZM0 32H56V37H0Z"/>
-          <path d="M11 10H19Q14 20 19 32H11Q16 20 11 10ZM25 10H33Q28 20 33 32H25Q30 20 25 10ZM39 10H47Q42 20 47 32H39Q44 20 39 10Z"/>
-          <path d="M0 2H8V38H0ZM-2 0H10V5H-2Z"/>
-        </g>
-      </defs>
-      <g class="pz-hills">
-        <path d="M0 119Q159 23 294 96T571 99T856 71T1120 83T1400 43V218H0Z" fill="url(#pzDistantHill)" opacity=".74"/>
-        <path d="M0 159C131 97 224 83 325 133S478 195 613 140S812 70 944 129S1203 70 1400 113V247H0Z" fill="url(#pzNearHill)"/>
-        <path d="M0 215C197 139 331 211 470 201S666 152 862 184S1144 173 1400 190V350H0Z" fill="url(#pzMeadow)"/>
-        <path d="M0 219C173 155 313 219 470 208S655 158 862 190S1161 182 1400 196" fill="none" stroke="#f3ffbd" stroke-width="3" opacity=".33"/>
-      </g>
-      <g class="pz-arch" transform="translate(474 131)">
-        <ellipse cx="226" cy="52" rx="235" ry="9" fill="#5c8f48" opacity=".21"/>
-        <use href="#pzRailSection" x="0" y="16"/><use href="#pzRailSection" x="56" y="16"/><use href="#pzRailSection" x="112" y="16"/>
-        <use href="#pzRailSection" x="284" y="16"/><use href="#pzRailSection" x="340" y="16"/><use href="#pzRailSection" x="396" y="16"/>
-        <path d="M164 54V23a62 62 0 0 1 124 0v31h-15V23a47 47 0 0 0-94 0v31Z" fill="url(#pzStone)" stroke="#bda369"/>
-        <path d="M167 52V23a59 59 0 0 1 118 0v29M170 0l12 5m1-25 9 10m10-23 4 14m20-17v14m24-11-4 13m23 1-9 10m22 9-12 5" fill="none" stroke="#fffce6" stroke-width="2"/>
-        <path d="M161 49h21v7h-21zm109 0h21v7h-21zM219-40h14l-2 16h-10z" fill="url(#pzStone)" stroke="#c5aa72"/>
-      </g>
-      <g class="pz-trees">
-        <use href="#pzTreeShape" transform="translate(267 180) scale(.63)" opacity=".77"/>
-        <use href="#pzTreeShape" transform="translate(1062 186) scale(.64)" opacity=".79"/>
-        <use href="#pzTreeShape" transform="translate(361 194) scale(.5)" opacity=".79"/>
-        <use href="#pzShrubShape" transform="translate(409 184) scale(.6)"/>
-        <use href="#pzShrubShape" transform="translate(987 187) scale(.64)"/>
-        <use href="#pzTreeShape" transform="translate(163 230) scale(1.12)"/>
-        <use href="#pzTreeShape" transform="translate(1207 230) scale(1.08)"/>
-        <use href="#pzShrubShape" transform="translate(222 224) scale(1.1)"/>
-        <use href="#pzShrubShape" transform="translate(1140 224)"/>
-        <use href="#pzShrubShape" transform="translate(48 252) scale(1.27)"/>
-        <use href="#pzShrubShape" transform="translate(1352 262) scale(1.43)"/>
-        <use class="pz-mobile-tree" href="#pzTreeShape" transform="translate(504 201) scale(.64)"/>
-        <use class="pz-mobile-tree" href="#pzTreeShape" transform="translate(907 210) scale(.76)"/>
-      </g>
-    </svg>
-    <div class="pz-floor"></div>
-  </div>
-  <svg class="pz-fountain" viewBox="0 0 240 164" aria-hidden="true">
-    <defs>
-      <linearGradient id="pzMarble" x2="1" y2=".32">
-        <stop stop-color="#d0c3ae"/><stop offset=".22" stop-color="#fff9e8"/><stop offset=".55" stop-color="#f0e5d6"/><stop offset="1" stop-color="#9daeb2"/>
-      </linearGradient>
-      <linearGradient id="pzRim" x2=".15" y2="1">
-        <stop stop-color="#fffefa"/><stop offset=".5" stop-color="#f9efdc"/><stop offset="1" stop-color="#c9c3b6"/>
-      </linearGradient>
-      <radialGradient id="pzWater" cx=".42" cy=".22" r=".78">
-        <stop stop-color="#e5ffff"/><stop offset=".38" stop-color="#7ee6e6"/><stop offset=".74" stop-color="#42cbd6"/><stop offset="1" stop-color="#279ebc"/>
-      </radialGradient>
-      <linearGradient id="pzJet" x2="0" y2="1">
-        <stop stop-color="#fff"/><stop offset=".55" stop-color="#dafdff" stop-opacity=".94"/><stop offset="1" stop-color="#f0ffff" stop-opacity=".26"/>
-      </linearGradient>
-      <radialGradient id="pzMist">
-        <stop stop-color="#f4ffff" stop-opacity=".8"/><stop offset="1" stop-color="#efffff" stop-opacity="0"/>
-      </radialGradient>
-      <path id="pzStreamShape" d="M118 53Q66 9 48 111M122 53Q174 12 192 111M114 53Q87 25 79 119M126 53Q153 25 161 119M120 49Q108 4 95 59M120 49Q133 4 145 59"/>
-    </defs>
-    <ellipse cx="122" cy="130" rx="112" ry="29" fill="#706044" opacity=".16"/>
-    <ellipse cx="120" cy="127" rx="102" ry="27" fill="#976f41" opacity=".2"/>
-    <path d="M18 112v15c0 16 46 30 102 30s102-14 102-30v-15Z" fill="url(#pzMarble)"/>
-    <path d="M21 128c9 13 50 24 99 24s90-11 99-24M25 121c11 12 48 20 95 20s84-8 95-20" fill="none" stroke="#fcf9e9" stroke-width="2"/>
-    <ellipse cx="120" cy="112" rx="104" ry="27" fill="url(#pzRim)" stroke="#fff9e8" stroke-width="2"/>
-    <ellipse cx="120" cy="111" rx="91" ry="19.5" fill="url(#pzWater)" stroke="#659ba5"/>
-    <path d="M41 113q17 13 50 14m57-29q29 1 49 9" fill="none" stroke="#f2ffff" stroke-opacity=".77" stroke-width="1.5" stroke-linecap="round"/>
-    <g class="pz-ripples" fill="none" stroke="#ebffff" stroke-width="1.5">
-      <ellipse cx="120" cy="112" rx="72" ry="14"/><ellipse cx="120" cy="112" rx="72" ry="14"/>
-    </g>
-    <ellipse cx="120" cy="110" rx="30" ry="8" fill="#359eaf" opacity=".35"/>
-    <path d="M94 108q14-8 15-30h22q1 22 15 30c-4 11-48 11-52 0Z" fill="url(#pzMarble)"/>
-    <path d="M107 110q10-8 11-23m6 0q0 15 11 23" fill="none" stroke="#fff9ec" stroke-width="2" opacity=".75"/>
-    <path d="M69 70q6 22 51 22t51-22Z" fill="url(#pzMarble)"/>
-    <path d="M87 77q6 8 17 10m31 0q12-2 18-10" fill="none" stroke="#b8b2a7" stroke-width="1.4"/>
-    <ellipse cx="120" cy="69" rx="52" ry="13" fill="url(#pzRim)" stroke="#fff9ed" stroke-width="1.5"/>
-    <ellipse cx="120" cy="68" rx="44" ry="8" fill="url(#pzWater)" stroke="#7aadb5" stroke-width=".8"/>
-    <ellipse class="pz-upper-ripple" cx="120" cy="68" rx="35" ry="6" fill="none" stroke="#f2ffff"/>
-    <path d="M109 66q7-5 7-14h8q0 9 7 14c-3 5-19 5-22 0Z" fill="url(#pzMarble)"/>
-    <ellipse cx="120" cy="52" rx="7" ry="3" fill="#fff8e6"/>
-    <use href="#pzStreamShape" fill="none" stroke="url(#pzJet)" stroke-width="2.6" stroke-linecap="round"/>
-    <use class="pz-water-glints" href="#pzStreamShape" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
-    <g class="pz-mist" fill="url(#pzMist)">
-      <ellipse cx="48" cy="111" rx="13" ry="8"/><ellipse cx="192" cy="111" rx="13" ry="8"/>
-      <ellipse cx="79" cy="118" rx="16" ry="9"/><ellipse cx="161" cy="118" rx="16" ry="9"/>
-      <ellipse cx="120" cy="46" rx="15" ry="9"/>
-    </g>
-  </svg>
+  <div class="pz-sky" aria-hidden="true"></div>
+  <div class="pz-ground" aria-hidden="true"><div class="pz-floor"></div></div>
+  <div class="pz-fountain" hidden aria-hidden="true"></div>
   <div class="pz-line" id="pzLine"><div class="pz-track"><div class="pz-rope" aria-hidden="true"></div><div class="pz-clips" id="pzClips"></div></div></div>
   <div class="pz-world" id="pzWorld"></div>
   <header class="pz-top">
     <span class="pz-ico" aria-hidden="true"></span>
-    <h2>Mii 추억 광장</h2>
+    <h2>광장</h2>
     <span class="pz-count" id="pzCount"></span>
+    <button type="button" class="pz-bgm-btn" id="pzBgmBtn" title="광장 BGM 켜기/끄기" aria-label="광장 BGM 켜기/끄기">🔊 BGM</button>
     <button type="button" class="pz-close" id="pzClose" aria-label="광장 닫기"></button>
   </header>
-  <nav class="pz-hud" aria-label="Mii 광장 동작">
+  <nav class="pz-hud" aria-label="광장 동작">
     <button type="button" class="pz-hud-btn" id="pzWhistle" title="호루라기로 Mii 줄 세우기">🎺 호루라기</button>
     <button type="button" class="pz-hud-btn on" id="pzScatter" title="자유롭게 산책하기">🚶 자유 산책</button>
     <button type="button" class="pz-hud-btn" id="pzEditMii" title="내 Mii 꾸미기">✨ 꾸미기</button>
   </nav>
-  <section class="mii-maker pz-mii-modal" id="miiMaker" hidden>
-    <div class="mii-maker-head">
-      <b>Mii 꾸미기</b>
-      <small>내 프로필 Mii를 꾸며 보세요</small>
-      <button type="button" class="pz-close mii-close-x" id="miiCloseBtn" aria-label="Mii 꾸미기 닫기"></button>
-    </div>
-    <div class="mii-maker-body">
-      <div class="mii-stage-col">
-        <div class="mii-stage" id="miiPreview" aria-label="내 Mii 미리보기"></div>
-        <div class="mii-stage-acts">
-          <button type="button" class="w7-btn" id="miiRandomBtn">랜덤</button>
-          <button type="button" class="aero-pill blue" id="miiSaveBtn">Mii 저장</button>
-        </div>
-      </div>
-      <div class="mii-controls">
-        <div class="mii-ctrl-row"><span>피부</span><div class="mii-swatches" data-mii-swatch="skin"></div></div>
-        <div class="mii-ctrl-row"><span>머리색</span><div class="mii-swatches" data-mii-swatch="hairColor"></div></div>
-        <div class="mii-ctrl-row"><span>셔츠</span><div class="mii-swatches" data-mii-swatch="shirt"></div></div>
-        <div class="mii-steppers">
-          <div class="mii-step" data-mii-step="head"><span>얼굴형</span><button type="button" data-dir="-1">◀</button><b data-mii-val="head">1</b><button type="button" data-dir="1">▶</button></div>
-          <div class="mii-step" data-mii-step="hair"><span>헤어</span><button type="button" data-dir="-1">◀</button><b data-mii-val="hair">1</b><button type="button" data-dir="1">▶</button></div>
-          <div class="mii-step" data-mii-step="eye"><span>눈</span><button type="button" data-dir="-1">◀</button><b data-mii-val="eye">1</b><button type="button" data-dir="1">▶</button></div>
-          <div class="mii-step" data-mii-step="brow"><span>눈썹</span><button type="button" data-dir="-1">◀</button><b data-mii-val="brow">1</b><button type="button" data-dir="1">▶</button></div>
-          <div class="mii-step" data-mii-step="nose"><span>코</span><button type="button" data-dir="-1">◀</button><b data-mii-val="nose">1</b><button type="button" data-dir="1">▶</button></div>
-          <div class="mii-step" data-mii-step="mouth"><span>입</span><button type="button" data-dir="-1">◀</button><b data-mii-val="mouth">1</b><button type="button" data-dir="1">▶</button></div>
-        </div>
-        <div class="mii-toggles">
-          <label class="w7-check"><input type="checkbox" id="miiGlasses"><span class="box"></span><span>안경</span></label>
-          <label class="w7-check"><input type="checkbox" id="miiBlush"><span class="box"></span><span>볼터치</span></label>
-        </div>
+  <section class="mii-maker pz-mii-modal wiiu-maker" id="miiMaker" hidden>
+    <div class="wiiu-top-bar">
+      <nav class="wiiu-tabs" id="miiCatTabs" role="tablist" aria-label="Mii 부위 선택"></nav>
+      <div class="wiiu-top-corner">
+        <button type="button" class="wiiu-corner-ico" id="miiRandomBtn" title="랜덤 Mii" aria-label="랜덤 Mii">🎲</button>
+        <button type="button" class="wiiu-corner-ico wiiu-corner-x" id="miiCloseBtn" title="닫기" aria-label="Mii 꾸미기 닫기">✕</button>
       </div>
     </div>
+    <div class="wiiu-canvas">
+      <div class="wiiu-stage-col">
+        <div class="mii-stage wiiu-stage" id="miiPreview" aria-label="내 Mii 미리보기"></div>
+        <div class="wiiu-turn-bar">
+          <button type="button" class="wiiu-turn-btn" id="miiTurnLeft" title="왼쪽으로 돌리기" aria-label="왼쪽으로 돌리기">◀</button>
+          <button type="button" class="wiiu-turn-btn wiiu-turn-reset" id="miiTurnReset" title="정면 보기">정면</button>
+          <button type="button" class="wiiu-turn-btn" id="miiTurnRight" title="오른쪽으로 돌리기" aria-label="오른쪽으로 돌리기">▶</button>
+        </div>
+      </div>
+      <div class="wiiu-center">
+        <div class="wiiu-subbar" id="miiExtraBar" hidden></div>
+        <div class="wiiu-grid" id="miiPartGrid"></div>
+      </div>
+      <div class="wiiu-color-col" id="miiColorBar" hidden>
+        <span class="wiiu-color-lbl" id="miiColorLbl">색상</span>
+        <div class="mii-swatches wiiu-swatches" id="miiColorSwatches"></div>
+      </div>
+    </div>
+    <footer class="wiiu-foot">
+      <button type="button" class="wiiu-corner-btn wiiu-corner-left" id="miiCancelBtn"><span class="wiiu-c-ico">↩</span><span>취소</span></button>
+      <span class="wiiu-cat-pill" id="miiCatTitle">얼굴</span>
+      <button type="button" class="wiiu-corner-btn wiiu-corner-right" id="miiSaveBtn"><span class="wiiu-c-ico">➜</span><span>저장</span></button>
+    </footer>
   </section>
   <div class="pz-card" id="pzCard" hidden>
     <button type="button" class="pz-photo" id="pzPhoto" aria-label="사진 열기"><img id="pzImg" alt=""></button>

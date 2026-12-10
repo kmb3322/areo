@@ -57,7 +57,7 @@ function log(text, file = LOG_FILE) {
 
 async function health() {
   try {
-    const r = await fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(5000) });
+    const r = await fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(10_000) });
     return r.ok;
   } catch {
     return false;
@@ -71,13 +71,16 @@ function supervise() {
   let stopping = false;
   let restarts = 0;
   let failures = 0;
+  let launchedAt = 0;
   let restartTimer = null;
   let killTimer = null;
+  const HEALTH_GRACE_MS = 25_000;
   const stamp = () => new Date().toISOString();
 
   function launch() {
     if (stopping) return;
     failures = 0;
+    launchedAt = Date.now();
     child = spawn(process.execPath, ['--max-old-space-size=768', 'server.js'], {
       cwd: ROOT,
       env: { ...process.env, PORT: String(PORT), HOST, NODE_ENV: 'production' },
@@ -124,6 +127,7 @@ function supervise() {
 
   const healthTimer = setInterval(async () => {
     if (stopping || !child) return;
+    if (Date.now() - launchedAt < HEALTH_GRACE_MS) return;
     if (await health()) {
       failures = 0;
       restarts = 0;

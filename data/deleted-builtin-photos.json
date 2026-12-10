@@ -1,4 +1,12 @@
 [
   "builtin-Jellyfish",
-  "builtin-Penguins"
+  "builtin-Penguins",
+  "builtin-Lighthouse",
+  "builtin-KR-wp3",
+  "builtin-KR-wp4",
+  "builtin-KR-wp5",
+  "builtin-KR-wp6",
+  "builtin-Img2",
+  "builtin-Img12",
+  "builtin-Img10"
 ]

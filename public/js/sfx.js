@@ -91,14 +91,67 @@ function warmAll() {
 window.addEventListener('pointerdown', warmAll, { once: true, passive: true });
 window.addEventListener('keydown', warmAll, { once: true, passive: true });
 
+const BGM_TRACKS = {
+  plaza:    { url: 'sfx/wiiu-plaza-bgm.mp3',    vol: 0.28 },
+  miimaker: { url: 'sfx/wiiu-miimaker-bgm.mp3', vol: 0.28 },
+};
+let bgmAudio = null;
+let bgmKey = null;
+let bgmMuted = false;
+try { const v = localStorage.getItem('aero.bgmMuted'); if (v != null) bgmMuted = JSON.parse(v); } catch {}
+
+function setBgm(key) {
+  if (!key) {
+    bgmKey = null;
+    if (bgmAudio) { bgmAudio.pause(); bgmAudio.currentTime = 0; }
+    return;
+  }
+  const spec = BGM_TRACKS[key];
+  if (!spec) return;
+  if (bgmKey === key && bgmAudio && !bgmAudio.paused) return;
+  bgmKey = key;
+  if (!bgmAudio) {
+    bgmAudio = new Audio();
+    bgmAudio.loop = true;
+    bgmAudio.preload = 'none';
+  }
+  const fullSrc = new URL(spec.url, location.href).href;
+  if (bgmAudio.src !== fullSrc) bgmAudio.src = fullSrc;
+  bgmAudio.volume = (enabled && !bgmMuted) ? spec.vol : 0;
+  if (enabled && !bgmMuted) {
+    bgmAudio.play().catch(() => {});
+  } else {
+    bgmAudio.pause();
+  }
+}
+
+function toggleBgmMute() {
+  bgmMuted = !bgmMuted;
+  try { localStorage.setItem('aero.bgmMuted', JSON.stringify(bgmMuted)); } catch {}
+  if (bgmAudio && bgmKey) {
+    const spec = BGM_TRACKS[bgmKey];
+    if (bgmMuted || !enabled) bgmAudio.pause();
+    else {
+      bgmAudio.volume = spec ? spec.vol : 0.28;
+      bgmAudio.play().catch(() => {});
+    }
+  }
+  return !bgmMuted;
+}
+
 export const sfx = {
   get enabled() { return enabled; },
+  get bgmOn() { return enabled && !bgmMuted; },
   setEnabled(v) {
     enabled = !!v;
     try { localStorage.setItem(KEY, JSON.stringify(enabled)); } catch {}
+    if (!enabled && bgmAudio) bgmAudio.pause();
+    else if (enabled && bgmKey && !bgmMuted) setBgm(bgmKey);
     if (enabled) this.chime();
   },
   toggle() { this.setEnabled(!enabled); return enabled; },
+  bgm(key) { setBgm(key); },
+  toggleBgm() { return toggleBgmMute(); },
   tick()    { play('tick'); },
   click()   { play('click'); },
   open()    {},

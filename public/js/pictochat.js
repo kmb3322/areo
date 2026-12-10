@@ -332,7 +332,23 @@ export function createPictoChat({ root, toast, onIncoming }) {
       if (room.secret && !room.unlocked) openPin({ kind: 'unlock', room });
       else enterRoom(room);
     });
-    return btn;
+    if (!room.secret) return btn;
+
+    const row = document.createElement('div');
+    row.className = 'pc-room-row';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'pc-room-del';
+    del.textContent = '삭제';
+    del.title = `${room.name || '비밀방'} 삭제`;
+    del.setAttribute('aria-label', `${room.name || '비밀방'} 삭제`);
+    del.addEventListener('click', event => {
+      event.stopPropagation();
+      sfx.pcClick();
+      openPin({ kind: 'delete', room });
+    });
+    row.append(btn, del);
+    return row;
   }
 
   function renderRooms(rooms) {
@@ -383,24 +399,31 @@ export function createPictoChat({ root, toast, onIncoming }) {
     }
   }
 
-  /* ---------- PIN panel (unlock / create) ---------- */
+  /* ---------- PIN panel (unlock / create / delete) ---------- */
   function openPin(mode) {
     pinMode = mode;
     pinPanel.hidden = false;
+    pinPanel.classList.toggle('is-delete', mode.kind === 'delete');
     newRoomBtn.hidden = true;
     pinErr.textContent = '';
     pinInput.value = '';
     syncPinDots();
     const creating = mode.kind === 'create';
+    const deleting = mode.kind === 'delete';
     pinRoomName.hidden = !creating;
     pinRoomName.value = '';
-    pinTitle.textContent = creating ? '새 비밀방 · 비밀번호 4자리 정하기' : `${mode.room.name} · 비밀번호 4자리`;
+    pinTitle.textContent = creating
+      ? '새 비밀방 · 비밀번호 4자리 정하기'
+      : deleting
+        ? `${mode.room.name} 삭제 · 비밀번호 4자리 입력 후 OK`
+        : `${mode.room.name} · 비밀번호 4자리`;
     setTimeout(() => (creating ? pinRoomName : pinInput).focus(), 30);
   }
 
   function closePin() {
     pinMode = null;
     pinPanel.hidden = true;
+    pinPanel.classList.remove('is-delete');
     newRoomBtn.hidden = false;
     pinInput.value = '';
     syncPinDots();
@@ -421,6 +444,25 @@ export function createPictoChat({ root, toast, onIncoming }) {
     const mode = pinMode;
     try {
       let response;
+      if (mode.kind === 'delete') {
+        response = await fetch(`api/pictochat/rooms/${encodeURIComponent(mode.room.id)}`, {
+          method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.ok) {
+          sfx.pcTick();
+          pinErr.textContent = data?.error || '삭제에 실패했습니다';
+          pinInput.value = '';
+          syncPinDots();
+          pinInput.focus();
+          return;
+        }
+        forgetToken(mode.room.id);
+        sfx.pcChime();
+        closePin();
+        loadRooms();
+        return;
+      }
       if (mode.kind === 'create') {
         response = await fetch('api/pictochat/rooms', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },

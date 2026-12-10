@@ -14,29 +14,132 @@ const browserPromises = new Map();
 const closingByAccount = new Map();
 let nextId = 1;
 let shutdownPromise;
-// Chromium is memory-hungry: close an account's browser after 30 idle minutes without tabs.
-const IDLE_CLOSE_MS = 30 * 60_000;
+// Chromium is memory-hungry:
+//  • Put unviewed tabs (0 WebSocket listeners) to sleep after TAB_SLEEP_MS (default 10m),
+//    closing the underlying Chromium page while preserving tab metadata & last screenshot.
+//  • Close an account's Chromium completely after IDLE_CLOSE_MS (default 30m) with 0 listeners,
+//    keeping sleeping tabs intact so they wake seamlessly when the user returns.
+const TAB_SLEEP_MS = Math.max(60_000, Number(process.env.AERO_TAB_SLEEP_MS) || 10 * 60_000);
+const IDLE_CLOSE_MS = Math.max(60_000, Number(process.env.AERO_BROWSER_IDLE_MS) || 30 * 60_000);
 const idleTimers = new Map();
+const intentionalCloses = new WeakSet();
 
 function cancelIdleClose(acct) {
   clearTimeout(idleTimers.get(acct));
   idleTimers.delete(acct);
 }
 
+function accountListenerCount(acct) {
+  let count = 0;
+  for (const tab of tabs.values()) {
+    if (!tab.closed && tab.accountId === acct) count += tab.listeners.size;
+  }
+  return count;
+}
+
 function scheduleIdleClose(acct) {
+  if (shutdownPromise || accountListenerCount(acct) > 0) return;
   cancelIdleClose(acct);
   const timer = setTimeout(async () => {
     idleTimers.delete(acct);
-    if (accountTabCount(acct) > 0 || shutdownPromise) return;
+    if (accountListenerCount(acct) > 0 || shutdownPromise) return;
+    // Sleep all awake tabs for this account first so their metadata & URLs survive Chromium shutdown.
+    const acctTabs = [...tabs.values()].filter(t => !t.closed && t.accountId === acct && !t.sleeping);
+    await Promise.allSettled(acctTabs.map(t => sleepTab(t)));
+    if (accountListenerCount(acct) > 0 || shutdownPromise) return;
     const promise = browserPromises.get(acct);
     if (!promise) return;
     browserPromises.delete(acct);
     const instance = await promise.catch(() => null);
+    if (instance?.context) intentionalCloses.add(instance.context);
     // Closing the persistent context flushes cookies to disk and ends that profile's Chromium.
     await closeContext(acct, instance?.context);
   }, IDLE_CLOSE_MS);
   timer.unref?.();
   idleTimers.set(acct, timer);
+}
+
+function cancelTabSleep(tab) {
+  clearTimeout(tab.sleepTimer);
+  tab.sleepTimer = undefined;
+}
+
+function scheduleTabSleep(tab) {
+  if (tab.closed || tab.sleeping || tab.listeners.size > 0 || shutdownPromise) return;
+  cancelTabSleep(tab);
+  tab.sleepTimer = setTimeout(() => {
+    tab.sleepTimer = undefined;
+    void sleepTab(tab);
+  }, TAB_SLEEP_MS);
+  tab.sleepTimer.unref?.();
+}
+
+async function sleepTab(tab) {
+  if (tab.closed || tab.sleeping || tab.listeners.size > 0 || !tab.page) return;
+  cancelTabSleep(tab);
+  if (tab.sleepTask) return tab.sleepTask;
+  tab.sleepTask = (async () => {
+    if (tab.closed || tab.sleeping || tab.listeners.size > 0 || !tab.page) return;
+    const page = tab.page;
+    const session = tab.session;
+    tab.sleepUrl = tab.meta.url || HOME;
+    tab.sleepViewport = page.viewportSize?.() || {
+      width: tab.meta.clientW || 960,
+      height: tab.meta.clientH || 600,
+    };
+    tab.sleeping = true;
+    tab.page = null;
+    tab.session = null;
+    tab.casting = false;
+    tab.pendingAck = undefined;
+    clearTimeout(tab.metaTimer);
+    tab.metaTimer = undefined;
+    try {
+      await tab.castTask;
+    } catch {}
+    await session?.detach().catch(() => {});
+    await page.close().catch(() => {});
+    if (!shutdownPromise && accountListenerCount(tab.accountId) === 0) {
+      scheduleIdleClose(tab.accountId);
+    }
+  })().finally(() => {
+    tab.sleepTask = undefined;
+  });
+  return tab.sleepTask;
+}
+
+async function wakeTab(tab) {
+  if (tab.closed) throw httpError(404, '탭을 찾을 수 없습니다');
+  cancelTabSleep(tab);
+  cancelIdleClose(tab.accountId);
+  if (tab.sleepTask) await tab.sleepTask;
+  if (!tab.sleeping && tab.page) return;
+  if (tab.wakeTask) return tab.wakeTask;
+  tab.wakeTask = (async () => {
+    if (tab.closed || (!tab.sleeping && tab.page)) return;
+    const targetUrl = tab.sleepUrl || tab.meta.url || HOME;
+    const size = tab.sleepViewport || {
+      width: tab.meta.clientW || 960,
+      height: tab.meta.clientH || 600,
+    };
+    const { context } = await getBrowser(tab.accountId);
+    if (tab.closed) return;
+    const page = await context.newPage();
+    if (tab.closed) {
+      await page.close().catch(() => {});
+      return;
+    }
+    tab.sleeping = false;
+    await attachPage(tab, page);
+    await page.setViewportSize(size);
+    const dest = targetUrl === HOME ? HOME_DOCUMENT : targetUrl;
+    await page.goto(dest, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
+    await refreshMeta(tab).catch(() => {});
+    if (tab.listeners.size > 0) syncScreencast(tab);
+  })().finally(() => {
+    tab.wakeTask = undefined;
+  });
+  return tab.wakeTask;
 }
 
 function safeAccountId(id) {
@@ -116,8 +219,18 @@ const LAUNCH_ARGS = [
   '--disable-default-apps',
   '--no-first-run',
   '--disable-component-update',
-  '--disable-features=Translate,BackForwardCache,OptimizationHints,MediaRouter',
-  // Headless pages count as hidden; keep them painting and running timers at full speed.
+  '--disable-features=Translate,BackForwardCache,OptimizationHints,MediaRouter,SitePerProcess,IsolateOrigins',
+  // Collapse cross-origin iframes and cap renderer count so 4 tabs don't spawn 16+ renderers.
+  '--disable-site-isolation-trials',
+  '--process-per-site',
+  '--renderer-process-limit=4',
+  // Bound V8 heap & caches per renderer to keep memory predictable on 2-core / 11GB hosts.
+  '--js-flags=--max-old-space-size=256',
+  '--disk-cache-size=67108864',
+  '--media-cache-size=16777216',
+  '--disable-gpu-shader-disk-cache',
+  // Headless pages count as hidden; keep the viewed tab painting and running timers at full speed.
+  // (Unviewed tabs are explicitly put to sleep by TAB_SLEEP_MS.)
   '--disable-renderer-backgrounding',
   '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows',
@@ -139,8 +252,39 @@ function keepSessionCookies(userDataDir) {
     fs.writeFileSync(file, JSON.stringify(prefs));
   } catch {}
 }
+// Keep only login state (Cookies, Local Storage, IndexedDB, Preferences, Login Data)
+// and prune bulky HTTP/Code/GPU/ServiceWorker/Crashpad caches on launch and shutdown.
+const PRUNABLE_PROFILE_PATHS = [
+  'Default/Cache',
+  'Default/Code Cache',
+  'Default/GPUCache',
+  'Default/DawnGraphiteCache',
+  'Default/DawnWebGPUCache',
+  'Default/blob_storage',
+  'Default/Service Worker/CacheStorage',
+  'Default/Service Worker/ScriptCache',
+  'GrShaderCache',
+  'GraphiteDawnCache',
+  'ShaderCache',
+  'Crashpad',
+  'BrowserMetrics',
+  'component_crx_cache',
+  'Safe Browsing',
+];
+
+async function pruneProfileCaches(userDataDir) {
+  if (!userDataDir) return;
+  await Promise.allSettled(
+    PRUNABLE_PROFILE_PATHS.map(rel =>
+      fs.promises.rm(path.join(userDataDir, rel), { recursive: true, force: true }).catch(() => {})
+    )
+  );
+}
+
 async function closeContext(acct, context) {
   await context?.close().catch(() => {});
+  const userDataDir = path.join(USER_DATA_DIR, safeAccountId(acct));
+  await pruneProfileCaches(userDataDir);
 }
 
 // Look like an ordinary desktop Chromium instead of an automation tool, so sites such as
@@ -165,6 +309,7 @@ async function openBrowser(accountId = 'guest') {
   const safeAcct = safeAccountId(accountId);
   const userDataDir = path.join(USER_DATA_DIR, safeAcct);
   fs.mkdirSync(userDataDir, { recursive: true, mode: 0o700 });
+  await pruneProfileCaches(userDataDir);
   keepSessionCookies(userDataDir);
   const playwright = require('playwright');
   const context = await playwright.chromium.launchPersistentContext(userDataDir, {
@@ -313,8 +458,9 @@ async function openBrowser(accountId = 'guest') {
     });
     context.once('close', () => {
       browserPromises.delete(safeAcct);
+      if (intentionalCloses.has(context)) return;
       for (const tab of tabs.values()) {
-        if (tab.accountId === safeAcct) forgetTab(tab);
+        if (tab.accountId === safeAcct && !tab.sleeping) forgetTab(tab);
       }
     });
     return { browser, context };
@@ -404,7 +550,7 @@ function publishScroll(tab, metrics) {
 }
 
 async function refreshScroll(tab) {
-  if (tab.closed) return;
+  if (tab.closed || tab.sleeping || !tab.page) return;
   const revision = ++tab.scrollRevision;
   const url = tab.page.url();
   const metrics = await tab.page.evaluate(() => {
@@ -439,7 +585,7 @@ function scheduleMeta(tab) {
 }
 
 async function refreshMeta(tab) {
-  if (!tab.session || tab.closed) return;
+  if (!tab.session || tab.closed || tab.sleeping || !tab.page) return;
   const revision = ++tab.metaRevision;
   const observedUrl = tab.page.url();
   const [history, details] = await Promise.all([
@@ -466,17 +612,23 @@ async function refreshMeta(tab) {
 
 function syncScreencast(tab) {
   tab.castTask = tab.castTask.then(async () => {
-    if (tab.closed) return;
+    if (tab.closed || tab.sleeping || !tab.session) return;
     const enabled = tab.listeners.size > 0;
     if (enabled === tab.casting) return;
     if (enabled) {
-      await tab.session.send('Page.startScreencast', { format: 'jpeg', quality: 55, everyNthFrame: 1 });
+      const vp = tab.page?.viewportSize?.();
+      const params = { format: 'jpeg', quality: 55, everyNthFrame: 1 };
+      if (vp?.width && vp?.height) {
+        params.maxWidth = Math.min(1920, Math.max(320, vp.width));
+        params.maxHeight = Math.min(1200, Math.max(240, vp.height));
+      }
+      await tab.session.send('Page.startScreencast', params);
     } else {
       await tab.session.send('Page.stopScreencast');
     }
     tab.casting = enabled;
   }).catch(() => {
-    if (!tab.closed) for (const ws of tab.listeners) ws.terminate();
+    if (!tab.closed && !tab.sleeping) for (const ws of tab.listeners) ws.terminate();
   });
 }
 
@@ -484,6 +636,8 @@ function syncScreencast(tab) {
 function attachSocket(tab, ws) {
   ws.inflight = 0;
   tab.listeners.add(ws);
+  cancelTabSleep(tab);
+  cancelIdleClose(tab.accountId);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   const heartbeat = setInterval(() => {
@@ -505,6 +659,10 @@ function attachSocket(tab, ws) {
     tab.listeners.delete(ws);
     if (canAckFrame(tab)) ackFrame(tab);
     syncScreencast(tab);
+    if (tab.listeners.size === 0 && !tab.closed) {
+      scheduleTabSleep(tab);
+      if (accountListenerCount(tab.accountId) === 0) scheduleIdleClose(tab.accountId);
+    }
   });
   ws.send(packet('meta', tab.meta));
   if (tab.frame) sendFrame(ws, tab.frame);
@@ -513,7 +671,11 @@ function attachSocket(tab, ws) {
     if (popup?.ready) ws.send(packet('newtab', popup.meta));
   }
   tab.pendingPopups.clear();
-  if (tab.listeners.size === 1) syncScreencast(tab);
+  if (tab.sleeping || tab.sleepTask || tab.wakeTask) {
+    void wakeTab(tab).catch(() => {});
+  } else if (tab.listeners.size === 1) {
+    syncScreencast(tab);
+  }
 }
 
 // Inputs are applied strictly in order, without a round trip per event. Scrolls and
@@ -576,6 +738,7 @@ function forgetTab(tab) {
   if (tab.closed) return;
   tab.closed = true;
   tabs.delete(tab.meta.id);
+  cancelTabSleep(tab);
   clearTimeout(tab.metaTimer);
   broadcast(tab, 'closed', tab.meta);
   for (const ws of tab.listeners) ws.close(1000, 'tab closed');
@@ -588,6 +751,7 @@ async function closeTab(tab) {
   closingByAccount.set(acct, (closingByAccount.get(acct) || 0) + 1);
   forgetTab(tab);
   try {
+    if (tab.sleepTask) await tab.sleepTask;
     await tab.castTask;
     await tab.session?.detach().catch(() => {});
     await tab.page?.close().catch(() => {});
@@ -595,7 +759,9 @@ async function closeTab(tab) {
     const rem = (closingByAccount.get(acct) || 1) - 1;
     if (rem <= 0) closingByAccount.delete(acct);
     else closingByAccount.set(acct, rem);
-    if (!shutdownPromise && accountTabCount(acct) === 0) scheduleIdleClose(acct);
+    if (!shutdownPromise && (accountTabCount(acct) === 0 || accountListenerCount(acct) === 0)) {
+      scheduleIdleClose(acct);
+    }
   }
 }
 
@@ -607,6 +773,7 @@ async function adoptPopup(opener, page) {
     tab.ready = true;
     if (opener.listeners.size) broadcast(opener, 'newtab', tab.meta);
     else if (!opener.closed) opener.pendingPopups.add(tab.meta.id);
+    if (tab.listeners.size === 0) scheduleTabSleep(tab);
   } catch {
     if (tab) await closeTab(tab);
     else await page.close().catch(() => {});
@@ -617,7 +784,9 @@ async function attachPage(tab, page) {
   tab.page = page;
   pages.set(page, tab);
   updateMeta(tab, pageIdentity(page.url()));
-  page.once('close', () => forgetTab(tab));
+  page.once('close', () => {
+    if (!tab.sleeping && tab.page === page) forgetTab(tab);
+  });
   page.on('popup', popup => void adoptPopup(tab, popup));
   page.on('request', request => {
     if (!request.isNavigationRequest()) return;
@@ -700,6 +869,7 @@ async function createTab(body, accountId = 'guest') {
     if (url !== HOME) await navigate(tab, { url }).catch(error => {
       if (error.status !== 502) throw error;
     });
+    if (tab.listeners.size === 0) scheduleTabSleep(tab);
     return tab.meta;
   } catch (error) {
     await closeTab(tab);
@@ -708,6 +878,7 @@ async function createTab(body, accountId = 'guest') {
 }
 
 async function navigate(tab, body) {
+  if (tab.sleeping || !tab.page) await wakeTab(tab);
   const { page, session } = tab;
   if (body.action === 'stop') {
     ++tab.navigationRevision;
@@ -749,6 +920,7 @@ async function navigate(tab, body) {
 }
 
 async function sendInput(tab, body) {
+  if (tab.sleeping || !tab.page) await wakeTab(tab);
   const { type, x, y } = body;
   const { page } = tab;
   const { keyboard, mouse } = page;
@@ -877,6 +1049,10 @@ async function browserRouter(req, res, path, { send, readBody, accountId } = {})
       if (endpoint === 'nav') return send(res, 200, await navigate(tab, body));
       if (endpoint === 'resize') {
         const size = viewport(body);
+        if (tab.sleeping || !tab.page) {
+          tab.sleepViewport = size;
+          return send(res, 200, size);
+        }
         await tab.page.setViewportSize(size);
         if (tab.frame && (tab.frame.readUInt16BE(1) !== size.width || tab.frame.readUInt16BE(3) !== size.height)) tab.frame = undefined;
         await refreshScroll(tab);

@@ -3,10 +3,12 @@
 const http = require('http');
 const https = require('https');
 const fs = require('fs');
+const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const dns = require('dns');
 const net = require('net');
 const { WebSocketServer } = require('ws');
@@ -30,6 +32,7 @@ const MIME = {
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.md': 'text/plain; charset=utf-8',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogg': 'video/ogg', '.mp3': 'audio/mpeg',
+  '.wasm': 'application/wasm', '.cjs': 'text/javascript; charset=utf-8', '.dat': 'application/octet-stream',
 };
 const IMG_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp']);
 const VID_EXT = new Set(['.mp4', '.webm', '.ogg']);
@@ -48,13 +51,32 @@ const BUILTIN_VIDEO_TITLES = {
   '02-betta-aqua': { title: 'Windows 7 Betta Fish Aqua', artist: 'Aero Visuals', duration: '0:08', thumb: 'img/wall/t-7beta-fish.jpg' },
 };
 
+const jsonMemCache = new Map();
+const jsonWriteQueues = new Map();
+
 function readJSON(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8')); } catch { return fallback; }
+  if (jsonMemCache.has(file)) return structuredClone(jsonMemCache.get(file));
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8'));
+    jsonMemCache.set(file, parsed);
+    return structuredClone(parsed);
+  } catch {
+    return fallback;
+  }
 }
 function writeJSON(file, value) {
+  jsonMemCache.set(file, structuredClone(value));
   const p = path.join(DATA, file);
-  fs.writeFileSync(p + '.tmp', JSON.stringify(value, null, 2));
-  fs.renameSync(p + '.tmp', p);
+  const payload = JSON.stringify(value);
+  const prev = jsonWriteQueues.get(file) || Promise.resolve();
+  const next = prev.then(async () => {
+    const tmp = `${p}.${process.pid}.${Date.now()}.tmp`;
+    await fsp.writeFile(tmp, payload);
+    await fsp.rename(tmp, p);
+  }).catch(err => {
+    console.error(`writeJSON(${file}) failed`, err);
+  });
+  jsonWriteQueues.set(file, next);
 }
 
 function seedPhotoComments() {
@@ -155,7 +177,7 @@ async function normalizePhotoToJpeg(buf) {
   const tmpId = `aero-img-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   const inPath = path.join(os.tmpdir(), tmpId + '.in');
   const outPath = path.join(os.tmpdir(), tmpId + '.jpg');
-  fs.writeFileSync(inPath, buf);
+  await fsp.writeFile(inPath, buf);
   try {
     const steps = [
       [2048, 3],
@@ -175,14 +197,14 @@ async function normalizePhotoToJpeg(buf) {
         '-q:v', String(q),
         outPath,
       ]);
-      const out = fs.readFileSync(outPath);
+      const out = await fsp.readFile(outPath);
       if (out.length > 0) best = out;
       if (out.length > 0 && out.length <= MAX_PHOTO_BYTES) return out;
     }
     return best;
   } finally {
-    try { fs.unlinkSync(inPath); } catch {}
-    try { fs.unlinkSync(outPath); } catch {}
+    await fsp.unlink(inPath).catch(() => {});
+    await fsp.unlink(outPath).catch(() => {});
   }
 }
 
@@ -674,6 +696,25 @@ async function api(req, res, p, urlObj) {
     const room = store.rooms[roomId];
     if (!room) return send(res, 404, { error: '방을 찾을 수 없습니다' });
 
+    if (!action && req.method === 'DELETE') {
+      if (!room.secret) return send(res, 403, { error: '공개 방은 삭제할 수 없습니다' });
+      const key = pinThrottleKey(req, room.id);
+      const wait = pinLocked(key);
+      if (wait) return send(res, 429, { error: `잠시 후 다시 시도하세요 (${wait}초)` });
+      let body; try { body = JSON.parse((await readBody(req, 1024)).toString('utf8')); } catch { return send(res, 400, { error: '잘못된 JSON' }); }
+      const pin = String(body?.pin ?? '');
+      const ok = PIN_RE.test(pin) && crypto.timingSafeEqual(Buffer.from(hashPin(pin, room.salt), 'hex'), Buffer.from(room.pinHash, 'hex'));
+      if (!ok) {
+        notePinFailure(key);
+        return send(res, 403, { error: '비밀번호가 틀렸습니다' });
+      }
+      pinFailures.delete(key);
+      delete store.rooms[room.id];
+      delete store.messages[room.id];
+      writeJSON(PICTOCHAT_FILE, store);
+      return send(res, 200, { ok: true });
+    }
+
     if (action === 'unlock' && req.method === 'POST') {
       if (!room.secret) return send(res, 200, { token: '' });
       const key = pinThrottleKey(req, room.id);
@@ -820,6 +861,25 @@ function seedGuestbook() {
   return [];
 }
 
+const COMPRESSIBLE_EXT = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.xml']);
+const compressedCache = new Map();
+const MAX_COMPRESSED_CACHE = 64;
+
+function chooseEncoding(req) {
+  const ae = String(req.headers['accept-encoding'] || '');
+  if (/\bbr\b/i.test(ae)) return 'br';
+  if (/\bgzip\b/i.test(ae)) return 'gzip';
+  return '';
+}
+
+function cacheCompressed(key, buf) {
+  if (compressedCache.size >= MAX_COMPRESSED_CACHE) {
+    const firstKey = compressedCache.keys().next().value;
+    compressedCache.delete(firstKey);
+  }
+  compressedCache.set(key, buf);
+}
+
 function serveFile(res, file, req) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'Not found', 'text/plain');
@@ -850,13 +910,53 @@ function serveFile(res, file, req) {
     }
 
     if (req.headers['if-none-match'] === etag) { res.writeHead(304); return res.end(); }
-    const isAsset = /\.(jpg|jpeg|png|gif|webp|svg|mp4|webm|ogg|woff2?|ttf)$/i.test(file);
+    const isAsset = /\.(jpg|jpeg|png|gif|webp|svg|mp4|webm|ogg|woff2?|ttf|wasm|dat)$/i.test(file);
+    const cacheControl = isAsset ? 'public, max-age=86400' : 'no-cache';
+
+    // Compress text assets (HTML/JS/CSS/SVG/JSON) with br/gzip + bounded in-memory cache.
+    const enc = COMPRESSIBLE_EXT.has(ext) && st.size >= 1024 && st.size <= 2 * 1024 * 1024 ? chooseEncoding(req) : '';
+    if (enc) {
+      const cacheKey = `${file}|${etag}|${enc}`;
+      const hit = compressedCache.get(cacheKey);
+      const writeCompressed = compressed => {
+        if (res.writableEnded || res.destroyed) return;
+        res.writeHead(200, {
+          'Content-Type': type,
+          'Content-Encoding': enc,
+          'Content-Length': compressed.length,
+          Vary: 'Accept-Encoding',
+          ETag: etag,
+          'Cache-Control': cacheControl,
+        });
+        if (req.method === 'HEAD') return res.end();
+        res.end(compressed);
+      };
+      if (hit) return writeCompressed(hit);
+      fsp.readFile(file).then(raw => {
+        const cb = (zErr, out) => {
+          if (zErr || !out) {
+            if (res.writableEnded || res.destroyed) return;
+            res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, ETag: etag, 'Cache-Control': cacheControl });
+            if (req.method === 'HEAD') return res.end();
+            return res.end(raw);
+          }
+          cacheCompressed(cacheKey, out);
+          writeCompressed(out);
+        };
+        if (enc === 'br') zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }, cb);
+        else zlib.gzip(raw, { level: 6 }, cb);
+      }).catch(() => {
+        if (!res.headersSent) send(res, 404, 'Not found', 'text/plain');
+      });
+      return;
+    }
+
     res.writeHead(200, {
       'Content-Type': type,
       'Content-Length': st.size,
       'Accept-Ranges': 'bytes',
       ETag: etag,
-      'Cache-Control': isAsset ? 'public, max-age=86400' : 'no-cache',
+      'Cache-Control': cacheControl,
     });
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
@@ -988,16 +1088,20 @@ function logVisit(req, { ts, ip, visitor, isNew, counted, blocked }) {
       user: getSessionUser(req)?.name || null,
       isNew, counted, blocked,
     };
-    fs.appendFileSync(VISIT_LOG, JSON.stringify(entry) + '\n', { mode: 0o600 });
-
-    if (visitLogWrites++ % 50 !== 0) return;
-    const log = fs.readFileSync(VISIT_LOG);
-    const lines = log.toString('utf8').trimEnd().split('\n');
-    if (log.length > 2 * 1024 * 1024 || lines.length > 5000) {
-      const tmp = `${VISIT_LOG}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, lines.slice(-3000).join('\n') + '\n', { mode: 0o600 });
-      fs.renameSync(tmp, VISIT_LOG);
-    }
+    const line = JSON.stringify(entry) + '\n';
+    const shouldRotate = visitLogWrites++ % 50 === 0;
+    void fsp.appendFile(VISIT_LOG, line, { mode: 0o600 }).then(async () => {
+      if (!shouldRotate) return;
+      const log = await fsp.readFile(VISIT_LOG);
+      const lines = log.toString('utf8').trimEnd().split('\n');
+      if (log.length > 2 * 1024 * 1024 || lines.length > 5000) {
+        const tmp = `${VISIT_LOG}.${process.pid}.tmp`;
+        await fsp.writeFile(tmp, lines.slice(-3000).join('\n') + '\n', { mode: 0o600 });
+        await fsp.rename(tmp, VISIT_LOG);
+      }
+    }).catch(error => {
+      console.error('Visit log write failed', error);
+    });
   } catch (error) {
     console.error('Visit log write failed', error);
   }

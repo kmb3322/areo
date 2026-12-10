@@ -850,6 +850,11 @@ export function createIE6({ root }) {
     const { key, code } = event;
     const shortcut = (event.ctrlKey || event.metaKey || event.altKey) && !event.getModifierState('AltGraph');
     if (!SPECIAL_KEYS.has(key) && !(shortcut && /^[ -~]$/.test(key))) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key.toLowerCase() === 'd') {
+      event.preventDefault();
+      addCurrentToFavorites();
+      return;
+    }
     const down = keyInput(event, 'keydown');
     if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'v') {
       if (pendingPaste) clearTimeout(pendingPaste.timer);
@@ -881,14 +886,299 @@ export function createIE6({ root }) {
     sendInput(keyInput(event, 'keyup'));
   });
 
-  // Quick links, start page, toolbar, mode button
-  for (const [label, url] of LINKS) {
-    const link = document.createElement('a');
-    link.className = 'ie-link';
-    link.href = url;
-    link.textContent = label;
-    links.append(link);
+  /* ---------- Favorites store: '연결' folder (links bar) + 즐겨찾기 folder ---------- */
+  const FAVS_KEY = 'aero.ie.favs';
+  const LINKS_KEY = 'aero.ie.links';
+  const MAX_FAVS = 48;
+
+  function cleanItems(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(x => x && typeof x.title === 'string' && /^https?:\/\//i.test(x.url))
+      .map(({ title, url, icon }) => ({ title, url, ...(typeof icon === 'string' && icon && { icon }) }));
   }
+  function loadList(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw === null ? fallback() : cleanItems(JSON.parse(raw));
+    } catch { return fallback(); }
+  }
+  function saveList(key, list) {
+    try { localStorage.setItem(key, JSON.stringify(list.slice(0, MAX_FAVS))); } catch {}
+  }
+  const loadFavs = () => loadList(FAVS_KEY, () => []);
+  const saveFavs = list => saveList(FAVS_KEY, list);
+  const loadLinks = () => loadList(LINKS_KEY, () => LINKS.map(([title, url]) => ({ title, url })));
+  const saveLinks = list => { saveList(LINKS_KEY, list); renderLinks(); };
+  const folderStore = {
+    links: { load: loadLinks, save: saveLinks },
+    favs: { load: loadFavs, save: saveFavs },
+  };
+
+  function isFavorite(url) {
+    return [loadLinks(), loadFavs()].some(list => list.some(f => f.url === url));
+  }
+  function removeFavorite(url) {
+    saveLinks(loadLinks().filter(f => f.url !== url));
+    saveFavs(loadFavs().filter(f => f.url !== url));
+  }
+
+  function favIcon(item) {
+    const ico = document.createElement('i');
+    ico.className = 'ie-fav-ico';
+    if (item.icon) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = item.icon;
+      img.addEventListener('error', () => img.remove(), { once: true });
+      ico.append(img);
+    }
+    return ico;
+  }
+
+  const linksMore = $('ieLinksMore');
+  function renderLinks() {
+    links.replaceChildren(...loadLinks().map((item, index) => {
+      const link = document.createElement('a');
+      link.className = 'ie-link';
+      link.href = item.url;
+      link.title = item.url;
+      link.dataset.folder = 'links';
+      link.dataset.index = index;
+      const label = document.createElement('span');
+      label.textContent = item.title;
+      link.append(favIcon(item), label);
+      return link;
+    }));
+    if (!links.childElementCount) {
+      const empty = document.createElement('span');
+      empty.className = 'ie-links-empty';
+      empty.textContent = '즐겨찾기(A) > 즐겨찾기에 추가로 연결을 추가하세요';
+      links.append(empty);
+    }
+    syncLinksOverflow();
+  }
+  // Links that don't fit hide behind a » chevron, like the real rebar band.
+  function hiddenLinks() {
+    const edge = links.getBoundingClientRect().right;
+    return [...links.querySelectorAll('.ie-link')].filter(a => a.getBoundingClientRect().right > edge + 1);
+  }
+  function syncLinksOverflow() {
+    if (!linksMore) return;
+    const clipped = links.clientWidth ? hiddenLinks() : [];
+    for (const a of links.querySelectorAll('.ie-link')) a.classList.toggle('clipped', clipped.includes(a));
+    linksMore.hidden = !clipped.length;
+  }
+  new ResizeObserver(syncLinksOverflow).observe(links);
+
+  /* ---------- Popup menus (context menu, » overflow) ---------- */
+  const popup = $('ieCtx');
+  let popupOwner = null;
+
+  function closePopup() {
+    if (!popup || popup.hidden) return;
+    popup.hidden = true;
+    popup.replaceChildren();
+    popupOwner = null;
+  }
+  function fillMenu(container, items) {
+    container.replaceChildren();
+    for (const item of items) {
+      if (item.sep) {
+        const sep = document.createElement('div');
+        sep.className = 'ie-dd-sep';
+        container.append(sep);
+        continue;
+      }
+      if (item.header) {
+        const head = document.createElement('div');
+        head.className = 'ie-dd-head';
+        head.textContent = item.header;
+        container.append(head);
+        continue;
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ie-dd-item' + (item.bold ? ' bold' : '');
+      b.setAttribute('role', 'menuitem');
+      if (item.disabled) b.disabled = true;
+      const chk = document.createElement('span');
+      chk.className = 'ie-dd-chk';
+      if (item.fav) chk.append(favIcon(item.fav));
+      else chk.textContent = item.checked ? '✓' : '';
+      const lbl = document.createElement('span');
+      lbl.className = 'ie-dd-lbl';
+      lbl.textContent = item.label;
+      b.append(chk, lbl);
+      if (item.shortcut) {
+        const k = document.createElement('span');
+        k.className = 'ie-dd-key';
+        k.textContent = item.shortcut;
+        b.append(k);
+      }
+      b.addEventListener('click', () => {
+        sfx.click();
+        closeMenu();
+        closePopup();
+        item.run();
+      });
+      if (item.fav) b.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu();
+        openFavContext(item.fav.folder, item.fav.index, event.clientX, event.clientY);
+      });
+      container.append(b);
+    }
+  }
+  function openPopup(items, clientX, clientY, owner = null) {
+    if (!popup) return;
+    closeMenu();
+    fillMenu(popup, items);
+    popupOwner = owner;
+    popup.hidden = false;
+    const box = root.querySelector('.ie-body').getBoundingClientRect();
+    const x = Math.min(clientX - box.left, box.width - popup.offsetWidth - 2);
+    const y = clientY - box.top + popup.offsetHeight > box.height
+      ? Math.max(0, clientY - box.top - popup.offsetHeight)
+      : clientY - box.top;
+    popup.style.left = Math.max(0, x) + 'px';
+    popup.style.top = y + 'px';
+  }
+
+  function openFavContext(folder, index, clientX, clientY) {
+    const store = folderStore[folder];
+    const item = store?.load()[index];
+    if (!item) return;
+    openPopup([
+      { label: '열기(O)', bold: true, run: () => void navigate({ url: item.url }) },
+      { label: '새 탭에서 열기(W)', disabled: tabs.size >= MAX_TABS, run: () => { addTab(); void navigate({ url: item.url }); } },
+      { sep: true },
+      { label: '주소 복사(C)', run: () => { navigator.clipboard?.writeText(item.url).catch(() => {}); } },
+      { sep: true },
+      {
+        label: '삭제(D)',
+        run: () => {
+          const list = store.load();
+          const at = list.findIndex(f => f.url === item.url && f.title === item.title);
+          if (at < 0) return;
+          list.splice(at, 1);
+          store.save(list);
+          notice = `'${item.title}'을(를) 삭제했습니다`;
+          render();
+        },
+      },
+      {
+        label: '이름 바꾸기(M)',
+        run: () => openFavDialog({ mode: 'rename', folder, item }),
+      },
+    ], clientX, clientY);
+  }
+
+  links.addEventListener('contextmenu', event => {
+    const link = event.target.closest('.ie-link');
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openFavContext('links', +link.dataset.index, event.clientX, event.clientY);
+  });
+  linksMore?.addEventListener('click', event => {
+    event.stopPropagation();
+    if (popupOwner === linksMore) return closePopup();
+    sfx.tick();
+    const all = loadLinks();
+    const items = hiddenLinks().map(a => {
+      const index = +a.dataset.index;
+      const fav = { ...all[index], folder: 'links', index };
+      return { label: fav.title, fav, run: () => void navigate({ url: fav.url }) };
+    });
+    const r = linksMore.getBoundingClientRect();
+    openPopup(items, r.right, r.bottom, linksMore);
+  });
+  if (popup) {
+    document.addEventListener('pointerdown', event => {
+      if (!popup.hidden && !popup.contains(event.target) && event.target !== linksMore) closePopup();
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closePopup(); });
+    popup.addEventListener('contextmenu', event => event.preventDefault());
+  }
+
+  /* ---------- 즐겨찾기 추가 / 이름 바꾸기 dialog ---------- */
+  const favDialog = $('ieFavDlg');
+  const favForm = $('ieFavForm');
+  const favName = $('ieFavName');
+  const favFolder = $('ieFavFolder');
+  const favTitle = $('ieFavDlgTitle');
+  const favDesc = $('ieFavDesc');
+  let favDialogState = null;
+
+  function openFavDialog(state) {
+    if (!favDialog) return;
+    closeMenu();
+    closePopup();
+    favDialogState = state;
+    const rename = state.mode === 'rename';
+    favTitle.textContent = rename ? '이름 바꾸기' : '즐겨찾기 추가';
+    favDesc.textContent = rename
+      ? '이 즐겨찾기 항목의 새 이름을 입력하십시오.'
+      : 'Internet Explorer에서 이 페이지를 즐겨찾기 목록에 추가합니다.';
+    favFolder.closest('.ie-dlg-row').hidden = rename;
+    favFolder.value = state.folder || 'links';
+    favName.value = state.item.title;
+    favDialog.hidden = false;
+    setTimeout(() => { favName.focus(); favName.select(); }, 0);
+  }
+  function closeFavDialog() {
+    if (!favDialog) return;
+    favDialog.hidden = true;
+    favDialogState = null;
+  }
+  favForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    const state = favDialogState;
+    if (!state) return;
+    const name = favName.value.trim().slice(0, 64) || state.item.title;
+    sfx.click();
+    if (state.mode === 'rename') {
+      const store = folderStore[state.folder];
+      const list = store.load();
+      const at = list.findIndex(f => f.url === state.item.url && f.title === state.item.title);
+      if (at >= 0) { list[at] = { ...list[at], title: name }; store.save(list); }
+      notice = '이름을 바꿨습니다';
+    } else {
+      const folder = favFolder.value === 'favs' ? 'favs' : 'links';
+      const store = folderStore[folder];
+      const entry = { title: name, url: state.item.url, ...(state.item.icon && { icon: state.item.icon }) };
+      const list = store.load().filter(f => f.url !== entry.url);
+      // Links bar grows to the right like IE; the 즐겨찾기 menu lists newest first.
+      store.save(folder === 'links' ? [...list, entry] : [entry, ...list]);
+      notice = folder === 'links' ? `'${name}'을(를) 연결 표시줄에 추가했습니다` : '즐겨찾기에 추가했습니다';
+      if (folder === 'links') {
+        const bar = root.querySelector('.ie-linksbar');
+        if (bar?.hidden) { bar.hidden = false; syncViewport(); }
+      }
+    }
+    closeFavDialog();
+    render();
+  });
+  favDialog?.addEventListener('click', event => {
+    if (event.target.closest('[data-dlg-cancel]')) { sfx.click(); closeFavDialog(); }
+  });
+  favDialog?.addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.key === 'Escape') closeFavDialog();
+  });
+
+  function addCurrentToFavorites() {
+    const meta = active?.meta;
+    const url = meta?.url;
+    if (!/^https?:\/\//i.test(url || '')) return;
+    const icon = typeof meta.favicon === 'string' && meta.favicon.length <= 4096 ? meta.favicon : undefined;
+    openFavDialog({ mode: 'add', folder: 'links', item: { title: (meta.title || url).slice(0, 64), url, icon } });
+  }
+
+  renderLinks();
+
+  // Start page, links bar, toolbar
   for (const container of [start, links]) {
     container.addEventListener('click', event => {
       const link = event.target.closest('a[href]');
@@ -946,18 +1236,7 @@ export function createIE6({ root }) {
   /* ---------- Classic IE6 Menubar (파일 ~ 도움말) ---------- */
   const menubar = $('ieMenubar');
   const dropdown = $('ieDropdown');
-  const FAVS_KEY = 'aero.ie.favs';
   let openMenuKey = '';
-
-  function loadFavs() {
-    try {
-      const list = JSON.parse(localStorage.getItem(FAVS_KEY) || '[]');
-      return Array.isArray(list) ? list.filter(x => x && x.title && x.url) : [];
-    } catch { return []; }
-  }
-  function saveFavs(list) {
-    try { localStorage.setItem(FAVS_KEY, JSON.stringify(list.slice(0, 24))); } catch {}
-  }
 
   function closeMenu() {
     openMenuKey = '';
@@ -979,7 +1258,7 @@ export function createIE6({ root }) {
     const isWeb = /^https?:\/\//i.test(curUrl);
     const toolbarEl = root.querySelector('.ie-toolbar');
     const linksEl = root.querySelector('.ie-linksbar');
-    const statusEl = root.querySelector('.ie-status');
+    const statusEl = root.querySelector('.ie-statusbar');
 
     if (key === 'file') {
       return [
@@ -1035,27 +1314,26 @@ export function createIE6({ root }) {
       ];
     }
     if (key === 'fav') {
-      const favs = loadFavs();
-      const exists = isWeb && favs.some(f => f.url === curUrl);
-      const items = [
+      const exists = isWeb && isFavorite(curUrl);
+      const entries = (folder, list) => list.map((f, index) => ({
+        label: f.title, fav: { ...f, folder, index }, run: () => void navigate({ url: f.url }),
+      }));
+      const linkItems = loadLinks();
+      const favItems = loadFavs();
+      return [
+        { label: '즐겨찾기에 추가(A)...', shortcut: 'Ctrl+D', disabled: !isWeb, run: addCurrentToFavorites },
         {
-          label: exists ? '즐겨찾기에서 제거' : '즐겨찾기에 추가(A)...',
-          disabled: !isWeb,
-          run: () => {
-            const next = exists
-              ? favs.filter(f => f.url !== curUrl)
-              : [{ title: (meta?.title || curUrl).slice(0, 32), url: curUrl }, ...favs];
-            saveFavs(next);
-            notice = exists ? '즐겨찾기에서 제거했습니다' : '즐겨찾기에 추가했습니다';
-            render();
-          },
+          label: '이 페이지를 즐겨찾기에서 제거', disabled: !exists,
+          run: () => { removeFavorite(curUrl); notice = '즐겨찾기에서 제거했습니다'; render(); },
         },
+        { label: '연결 표시줄 보이기', checked: !linksEl?.hidden, run: () => { if (linksEl) linksEl.hidden = !linksEl.hidden; syncViewport(); } },
         { sep: true },
-        ...favs.map(f => ({ label: `★ ${f.title}`, run: () => void navigate({ url: f.url }) })),
-        ...(favs.length ? [{ sep: true }] : []),
-        ...LINKS.map(([label, url]) => ({ label, run: () => void navigate({ url }) })),
+        { header: '연결' },
+        ...(linkItems.length ? entries('links', linkItems) : [{ label: '(비어 있음)', disabled: true }]),
+        ...(favItems.length ? [{ sep: true }, ...entries('favs', favItems)] : []),
+        { sep: true },
+        { header: '항목을 마우스 오른쪽 단추로 클릭하면 삭제할 수 있습니다' },
       ];
-      return items;
     }
     if (key === 'tools') {
       return [
@@ -1102,39 +1380,8 @@ export function createIE6({ root }) {
     const key = btn.dataset.menu;
     openMenuKey = key;
     menubar.querySelectorAll('.ie-menu').forEach(b => b.setAttribute('aria-expanded', String(b === btn)));
-    dropdown.replaceChildren();
-    for (const item of buildMenuItems(key)) {
-      if (item.sep) {
-        const sep = document.createElement('div');
-        sep.className = 'ie-dd-sep';
-        dropdown.append(sep);
-        continue;
-      }
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ie-dd-item';
-      b.setAttribute('role', 'menuitem');
-      if (item.disabled) b.disabled = true;
-      const chk = document.createElement('span');
-      chk.className = 'ie-dd-chk';
-      chk.textContent = item.checked ? '✓' : '';
-      const lbl = document.createElement('span');
-      lbl.className = 'ie-dd-lbl';
-      lbl.textContent = item.label;
-      b.append(chk, lbl);
-      if (item.shortcut) {
-        const k = document.createElement('span');
-        k.className = 'ie-dd-key';
-        k.textContent = item.shortcut;
-        b.append(k);
-      }
-      b.addEventListener('click', () => {
-        sfx.click();
-        closeMenu();
-        item.run();
-      });
-      dropdown.append(b);
-    }
+    closePopup();
+    fillMenu(dropdown, buildMenuItems(key));
     const rowRect = menubar.parentElement.getBoundingClientRect();
     const btnRect = btn.getBoundingClientRect();
     dropdown.hidden = false;
