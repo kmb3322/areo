@@ -801,6 +801,17 @@ img { -webkit-user-drag: none; }
 .buddy-balloon::after { bottom: -11px; right: 29px; border-width: 12px 0 0 12px; border-top-color: #fff4c4; }
 .buddy-balloon.pop { animation: balloonPop .35s var(--ease-spring); transform-origin: 85% 110%; }
 @keyframes balloonPop { from { opacity: 0; transform: scale(.6); } }
+/* clickable notification balloon (e.g. PictoChat alert) — Vista/7 action tooltip */
+.buddy-balloon.is-action { cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; }
+.buddy-balloon.is-action:hover, .buddy-balloon.is-action:focus-visible {
+  border-color: #3c7fb1; outline: none;
+  background: linear-gradient(#ffffff, #fffdf0 60%, #fff8d6);
+  box-shadow: 2px 3px 9px rgba(0,0,0,.38), 0 0 0 1px rgba(120,180,230,.55) inset; }
+.buddy-balloon.is-action:hover::before, .buddy-balloon.is-action:focus-visible::before { border-top-color: #3c7fb1; }
+.buddy-balloon.is-action:hover::after, .buddy-balloon.is-action:focus-visible::after { border-top-color: #fff8d6; }
+.buddy-balloon-text { display: block; }
+.buddy-balloon-hint { display: block; margin-top: 4px; font-size: 11px; color: #1a5fb4; text-decoration: underline; }
+.buddy-balloon.is-action:hover .buddy-balloon-hint { color: #0b4a96; }
 @media (max-width: 760px) { .buddy-balloon { max-width: 200px; right: 10px; font-size: 12px; } }
 
 /* pause the animated background while a full-screen layer covers it (keeps Flip 3D smooth) */

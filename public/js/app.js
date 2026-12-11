@@ -6,7 +6,7 @@ import { createMusicCenter } from './music.js';
 import { createYouTubeApp } from './youtube-app.js';
 import { createWMP } from './wmp.js';
 import { createIE6 } from './ie6.js';
-import { createPictoChat, pictoRoomTokensHeader } from './pictochat.js';
+import { createPictoChat } from './pictochat.js';
 import { sfx } from './sfx.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -480,49 +480,86 @@ const youtubeApp = createYouTubeApp({
 });
 const wmp = createWMP({ root: $('#win-wmp'), toast });
 const ie6 = createIE6({ root: $('#win-ie6') });
+// PictoChat alerts: a logged-in user watches ONE room — the one they last entered and chatted in.
+// The assistant announces new messages there from other people; clicking the balloon opens the room.
+let watchedPictoRoomId = null;
 let lastNotifiedPcId = '';
 let inboxTimer = 0;
-let inboxSeen = null; // roomId -> last message id already known
 function notifyPictoMessage(msg) {
-  if (!msg || !msg.id || msg.id === lastNotifiedPcId) return;
-  lastNotifiedPcId = msg.id;
-  buddy.react();
-  if (msg.secret) {
-    buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''}에 새 메시지가 도착했습니다.`);
+  if (!currentUser || !msg || !msg.id || msg.id === lastNotifiedPcId) return;
+  if (!wins.pictochat?.hidden && !minimized.has('pictochat') && msg.roomId && pictoChat.currentRoomId() === msg.roomId) {
+    lastNotifiedPcId = msg.id;
     return;
   }
-  const preview = msg.text ? msg.text.slice(0, 28) : '그림을 보냈습니다.';
-  buddy.say(`픽토챗${msg.roomName ? ' [' + msg.roomName + ']' : ''} ${msg.name}: ${preview}`);
+  lastNotifiedPcId = msg.id;
+  const where = msg.roomName ? `픽토챗 [${msg.roomName}]에` : '픽토챗에';
+  let text;
+  if (msg.secret) {
+    text = `${where} 상대방이 새 채팅을 남겼습니다.`;
+  } else {
+    const who = msg.name || '상대방';
+    if (msg.text) {
+      const preview = msg.text.slice(0, 28) + (msg.text.length > 28 ? '…' : '');
+      text = `${where} ${who}님이 새 채팅을 남겼습니다: ${preview}`;
+    } else {
+      text = `${where} ${who}님이 새 그림을 남겼습니다.`;
+    }
+  }
+  buddy.react();
+  buddy.say(text, {
+    duration: 7000 + text.length * 60,
+    actionHint: '클릭하여 픽토챗 열기',
+    onClick: () => openPictoChatRoom(msg.roomId),
+  });
 }
-const pictoChat = createPictoChat({ root: $('#win-pictochat'), toast, onIncoming: notifyPictoMessage });
+const pictoChat = createPictoChat({
+  root: $('#win-pictochat'),
+  toast,
+  onIncoming: msg => {
+    if (currentUser && watchedPictoRoomId && msg?.roomId === watchedPictoRoomId) notifyPictoMessage(msg);
+  },
+  onMessageSent: info => {
+    if (currentUser && info?.roomId) {
+      watchedPictoRoomId = info.roomId;
+      if (info.message?.id) lastNotifiedPcId = info.message.id;
+    }
+  },
+});
 function openPictoChat() {
   pictoChat.open();
 }
-// Watches the public room and any secret rooms unlocked in this browser session.
+function openPictoChatRoom(roomId) {
+  openWin('pictochat');
+  if (roomId) pictoChat.openRoomById(roomId);
+  else openPictoChat();
+}
+// Polls the server for new messages in the logged-in user's watched room.
 async function checkPictoInbox() {
-  if (document.hidden) return;
+  if (!currentUser || document.hidden) return;
   try {
-    const r = await fetch('api/pictochat/rooms', { headers: { 'X-Room-Tokens': pictoRoomTokensHeader() } });
-    if (!r.ok) return;
-    const rooms = (await r.json())?.rooms || [];
-    const first = !inboxSeen;
-    const prev = inboxSeen || new Map();
-    inboxSeen = new Map(rooms.map(room => [room.id, room.lastId]));
-    if (first) return;
-    const fresh = rooms.filter(room => room.lastId && room.lastText !== undefined && prev.get(room.id) !== room.lastId &&
-      room.lastName !== pictoChat.myName());
-    if (fresh.length && wins.pictochat?.hidden) {
-      const room = fresh.at(-1);
-      notifyPictoMessage({ id: room.lastId, name: room.lastName, text: room.lastText === '[그림]' ? '' : room.lastText, roomName: room.name });
-    }
+    const r = await fetch('api/pictochat/last-room-alert', { cache: 'no-store' });
+    if (!r.ok || !currentUser) return;
+    const data = await r.json().catch(() => null);
+    if (!currentUser || data?.loggedIn === false) return;
+    watchedPictoRoomId = data?.room?.id || null;
+    if (data?.alert && data.alert.id !== lastNotifiedPcId) notifyPictoMessage(data.alert);
   } catch {}
 }
 function startInboxWatch() {
   clearInterval(inboxTimer);
-  inboxSeen = null;
+  inboxTimer = 0;
+  watchedPictoRoomId = null; // new session/account — the server tells us which room is watched
+  if (!currentUser) return;
   checkPictoInbox();
-  inboxTimer = setInterval(checkPictoInbox, 8000);
+  inboxTimer = setInterval(checkPictoInbox, 6000);
 }
+function stopInboxWatch() {
+  clearInterval(inboxTimer);
+  inboxTimer = 0;
+  watchedPictoRoomId = null;
+  lastNotifiedPcId = '';
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && currentUser) checkPictoInbox(); });
 
 /* ============================================================ apps (shared by start strip + desktop icons) */
 const APPS = {
@@ -1537,6 +1574,8 @@ function setCurrentUser(user) {
   $('#profileGuestView').hidden = !!currentUser;
   $('#profileUserView').hidden = !currentUser;
   pictoChat.setUser(currentUser);
+  if (currentUser) { if (prev?.id !== currentUser.id) startInboxWatch(); }
+  else stopInboxWatch();
 
   if (currentUser) {
     const col = userColorHex(currentUser);
@@ -2050,7 +2089,6 @@ function toast(title) {
 setWallpaper(currentWall().id);
 setPage(store.get('page', 0), { instant: true });
 initAuth();
-startInboxWatch();
 loadPhotos();
 loadGuestbook();
 booted = true;

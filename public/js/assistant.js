@@ -180,18 +180,54 @@ export function createAssistant({ root, button, canvas, options, picker, initial
   const balloon = document.createElement('div');
   balloon.className = 'buddy-balloon'; balloon.hidden = true; balloon.setAttribute('role', 'status');
   root.prepend(balloon);
-  let hideTimer = 0, lastSaid = 0, pendingSay = '';
-  function say(text) {
+  let hideTimer = 0, lastSaid = 0, pendingSay = null, balloonAction = null;
+  function hideBalloon() {
+    clearTimeout(hideTimer);
+    balloon.hidden = true;
+    balloonAction = null;
+  }
+  // opts: { onClick, actionHint, duration } — onClick turns the balloon into a clickable notification.
+  function say(text, opts = {}) {
     if (!text) return;
-    if (root.hidden) { pendingSay = text; return; }
+    if (root.hidden) { pendingSay = { text, opts }; return; }
     if (!options.hidden) showOptions(false);
     clearTimeout(hideTimer);
-    balloon.textContent = text;
+    const action = typeof opts.onClick === 'function' ? opts.onClick : null;
+    balloonAction = action;
+    balloon.classList.toggle('is-action', !!action);
+    if (action) {
+      const main = document.createElement('span');
+      main.className = 'buddy-balloon-text';
+      main.textContent = text;
+      balloon.replaceChildren(main);
+      if (opts.actionHint) {
+        const hint = document.createElement('span');
+        hint.className = 'buddy-balloon-hint';
+        hint.textContent = opts.actionHint;
+        balloon.append(hint);
+      }
+      balloon.setAttribute('role', 'button');
+      balloon.tabIndex = 0;
+    } else {
+      balloon.textContent = text;
+      balloon.setAttribute('role', 'status');
+      balloon.removeAttribute('tabindex');
+    }
     balloon.hidden = false; balloon.classList.remove('pop'); void balloon.offsetWidth; balloon.classList.add('pop');
     lastSaid = Date.now();
-    hideTimer = setTimeout(() => { balloon.hidden = true; }, 3200 + text.length * 70);
+    hideTimer = setTimeout(hideBalloon, opts.duration || (3200 + text.length * 70));
   }
-  balloon.addEventListener('click', () => { clearTimeout(hideTimer); balloon.hidden = true; });
+  function activateBalloon() {
+    const action = balloonAction;
+    hideBalloon();
+    if (action) action();
+  }
+  balloon.addEventListener('click', activateBalloon);
+  balloon.addEventListener('keydown', e => {
+    if (!balloonAction || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault(); e.stopPropagation();
+    activateBalloon();
+  });
   // occasional tips when things are quiet
   setInterval(() => {
     if (document.hidden || !options.hidden || Date.now() - lastSaid < 40000) return;
@@ -233,7 +269,7 @@ export function createAssistant({ root, button, canvas, options, picker, initial
 
   function showOptions(open) {
     options.hidden = !open;
-    if (open) balloon.hidden = true;
+    if (open) hideBalloon();
     button.setAttribute('aria-expanded', String(open));
   }
 
@@ -259,7 +295,7 @@ export function createAssistant({ root, button, canvas, options, picker, initial
     button.title = clip.name;
     draw();
     root.hidden = false;
-    if (pendingSay) { const queued = pendingSay; pendingSay = ''; say(queued); }
+    if (pendingSay) { const queued = pendingSay; pendingSay = null; say(queued.text, queued.opts); }
     return true;
   }
 
@@ -294,7 +330,10 @@ export function createAssistant({ root, button, canvas, options, picker, initial
   select(Object.hasOwn(characters, initial) ? initial : 'rover').then(() => {
     const h = new Date().getHours();
     const tod = h >= 5 && h < 11 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : 'night';
-    setTimeout(() => react(Math.random() < .5 ? 'greet' : tod), 2600);
+    setTimeout(() => {
+      if (lastSaid) return; // an early alert (e.g. PictoChat) already spoke — don't overwrite it
+      react(Math.random() < .5 ? 'greet' : tod);
+    }, 2600);
   });
   return { react, say };
 }

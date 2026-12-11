@@ -252,7 +252,7 @@ function isPictoDrawing(drawing) {
 }
 
 // PictoChat: one public room plus secret rooms guarded by a 4-digit PIN.
-// data/pictochat.json = { version: 2, rooms: { id: room }, messages: { id: [msg] } }
+// data/pictochat.json = { version: 2, rooms: { id: room }, messages: { id: [msg] }, watch: { userId: entry } }
 const PUBLIC_ROOM = { id: 'public', name: '공개 방', secret: false, createdAt: '2026-12-09T00:00:00.000Z' };
 const MAX_ROOMS = 40;
 const PIN_RE = /^\d{4}$/;
@@ -260,9 +260,32 @@ const PIN_RE = /^\d{4}$/;
 function readPictoChat() {
   const data = readJSON(PICTOCHAT_FILE, null);
   const store = data && data.version === 2 && data.rooms && data.messages
-    ? data : { version: 2, rooms: {}, messages: {} };
+    ? data : { version: 2, rooms: {}, messages: {}, watch: {} };
+  if (!store.watch || typeof store.watch !== 'object' || Array.isArray(store.watch)) store.watch = {};
   if (!store.rooms.public) store.rooms.public = { ...PUBLIC_ROOM };
   return store;
+}
+
+function resolveUserWatch(store, user) {
+  if (Object.prototype.hasOwnProperty.call(store.watch, user.id)) {
+    const entry = store.watch[user.id];
+    if (!entry) return null;
+    return Object.hasOwn(store.rooms, entry.roomId) && store.rooms[entry.roomId] ? entry : null;
+  }
+
+  let latest = null;
+  let latestRoomId;
+  for (const roomId of Object.keys(store.rooms)) {
+    const msgs = store.messages[roomId];
+    if (!Array.isArray(msgs)) continue;
+    for (const message of msgs) {
+      if (message.fromId === user.id && (!latest || message.date > latest.date)) {
+        latest = message;
+        latestRoomId = roomId;
+      }
+    }
+  }
+  return latest ? { roomId: latestRoomId, lastSentId: latest.id, lastSeenId: latest.id, lastSeenAt: latest.date, updatedAt: latest.date } : null;
 }
 
 function hashPin(pin, salt) {
@@ -689,6 +712,35 @@ async function api(req, res, p, urlObj) {
       return send(res, 201, { room: publicRoomInfo(room, [], true), token: roomToken(room) });
     }
 
+    if (p === '/api/pictochat/last-room-alert' && req.method === 'GET') {
+      if (!me) return send(res, 200, { loggedIn: false, room: null, alert: null });
+      const store = readPictoChat();
+      const entry = resolveUserWatch(store, me);
+      const room = entry && store.rooms[entry.roomId];
+      if (!room) return send(res, 200, { loggedIn: true, room: null, alert: null });
+
+      const msgs = Array.isArray(store.messages[room.id]) ? store.messages[room.id] : [];
+      const last = msgs[msgs.length - 1];
+      const isMine = last ? (last.fromId ? last.fromId === me.id : last.name === me.name) : true;
+      const hasAlert = !!last && !isMine && last.id !== entry.lastSeenId
+        && (!entry.lastSeenAt || String(last.date || '') > String(entry.lastSeenAt));
+      const roomSummary = { id: room.id, name: room.name, secret: !!room.secret };
+      if (!hasAlert) return send(res, 200, { loggedIn: true, room: roomSummary, alert: null });
+
+      return send(res, 200, {
+        loggedIn: true,
+        room: roomSummary,
+        alert: {
+          id: last.id,
+          roomId: room.id,
+          roomName: room.name,
+          secret: !!room.secret,
+          date: last.date,
+          ...(room.secret ? {} : { name: last.name, text: last.text || '', hasDrawing: !!last.drawing }),
+        },
+      });
+    }
+
     const roomMatch = p.match(/^\/api\/pictochat\/rooms\/([a-z0-9]+)(?:\/(unlock|messages)(?:\/([a-f0-9-]{36}))?)?$/);
     if (!roomMatch) return send(res, 404, { error: 'unknown pictochat endpoint' });
     const [, roomId, action, messageId] = roomMatch;
@@ -709,9 +761,14 @@ async function api(req, res, p, urlObj) {
         return send(res, 403, { error: '비밀번호가 틀렸습니다' });
       }
       pinFailures.delete(key);
-      delete store.rooms[room.id];
-      delete store.messages[room.id];
-      writeJSON(PICTOCHAT_FILE, store);
+      const fresh = readPictoChat();
+      if (!fresh.rooms[room.id]) return send(res, 404, { error: '방을 찾을 수 없습니다' });
+      delete fresh.rooms[room.id];
+      delete fresh.messages[room.id];
+      for (const [userId, entry] of Object.entries(fresh.watch)) {
+        if (entry?.roomId === room.id) fresh.watch[userId] = null;
+      }
+      writeJSON(PICTOCHAT_FILE, fresh);
       return send(res, 200, { ok: true });
     }
 
@@ -746,6 +803,15 @@ async function api(req, res, p, urlObj) {
     }
 
     if (req.method === 'GET') {
+      if (me && msgs.length > 0) {
+        const entry = resolveUserWatch(store, me);
+        const { id: lastSeenId, date: lastSeenAt } = msgs[msgs.length - 1];
+        if (entry && entry.roomId === room.id
+            && (store.watch[me.id]?.lastSeenId !== lastSeenId || store.watch[me.id]?.lastSeenAt !== lastSeenAt)) {
+          store.watch[me.id] = { ...entry, lastSeenId, lastSeenAt };
+          writeJSON(PICTOCHAT_FILE, store);
+        }
+      }
       return send(res, 200, { room: publicRoomInfo(room, msgs, true), messages: msgs });
     }
 
@@ -778,10 +844,14 @@ async function api(req, res, p, urlObj) {
       }
       const message = { id: crypto.randomUUID(), room: room.id, ...author, text, drawing, date: new Date().toISOString() };
       const fresh = readPictoChat();
+      if (!fresh.rooms[room.id]) return send(res, 404, { error: '방을 찾을 수 없습니다' });
       const prev = Array.isArray(fresh.messages[room.id]) ? fresh.messages[room.id] : [];
       fresh.messages[room.id] = [...prev, message].slice(-200);
+      if (me) {
+        fresh.watch[me.id] = { roomId: room.id, lastSentId: message.id, lastSeenId: message.id, lastSeenAt: message.date, updatedAt: message.date };
+      }
       writeJSON(PICTOCHAT_FILE, fresh);
-      return send(res, 201, { message });
+      return send(res, 201, { message, watchedRoomId: me ? room.id : null });
     }
     return send(res, 405, { error: 'method not allowed' });
   }

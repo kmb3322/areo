@@ -114,7 +114,7 @@ function renderMessage(message) {
   return bubble;
 }
 
-export function createPictoChat({ root, toast, onIncoming }) {
+export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
   const $ = id => root.querySelector('#' + id);
   const winTitle = $('pcWinTitle');
   const lobby = $('pcLobby');
@@ -197,8 +197,9 @@ export function createPictoChat({ root, toast, onIncoming }) {
     if (winTitle) winTitle.textContent = currentRoom?.name ? `PictoChat - ${currentRoom.name}` : 'PictoChat';
   }
 
-  // "My" messages are the ones sent under the name currently in use.
+  // "My" messages: matched by account id when logged in, otherwise by the name currently in use.
   function isMine(message) {
+    if (account && message.fromId) return message.fromId === account.id;
     const name = identity().name;
     return !!name && message.name === name;
   }
@@ -247,7 +248,7 @@ export function createPictoChat({ root, toast, onIncoming }) {
     syncMine();
     syncComposer();
     if (follow) scrollToBottom();
-    if (arrived.length && onIncoming) onIncoming({ ...arrived.at(-1), roomName: currentRoom?.name, secret: !!currentRoom?.secret });
+    if (arrived.length && onIncoming) onIncoming({ ...arrived.at(-1), roomId: currentRoom?.id, roomName: currentRoom?.name, secret: !!currentRoom?.secret });
   }
 
   function roomHeaders(room, extra = {}) {
@@ -390,10 +391,12 @@ export function createPictoChat({ root, toast, onIncoming }) {
       for (const r of rooms) if (r.secret && !r.unlocked && tokens[r.id]) { delete tokens[r.id]; changed = true; }
       if (changed) saveTokens(tokens);
       renderRooms(rooms);
+      return rooms;
     } catch {
       if (roomsRequest === controller && !controller.signal.aborted) {
         lobbyList.innerHTML = '<div class="pc-lobby-empty">방 목록을 불러올 수 없습니다</div>';
       }
+      return null;
     } finally {
       if (roomsRequest === controller) roomsRequest = null;
     }
@@ -538,7 +541,7 @@ export function createPictoChat({ root, toast, onIncoming }) {
     syncIdentity();
     syncRoomHeader();
     syncComposer();
-    loadRooms();
+    return loadRooms();
   }
 
   function enterRoom(room) {
@@ -924,9 +927,11 @@ export function createPictoChat({ root, toast, onIncoming }) {
         const error = await response.json().catch(() => null);
         return toast(error?.error || '전송 실패');
       }
+      const data = await response.json().catch(() => null);
       clearCanvas({ resetHistory: true });
       text.value = '';
       sfx.pcChime();
+      onMessageSent?.({ roomId: room.id, roomName: room.name, secret: !!room.secret, message: data?.message || null });
       if (currentRoom?.id === room.id) refresh({ force: true, bottom: true });
     } catch {
       toast('전송 실패');
@@ -964,6 +969,27 @@ export function createPictoChat({ root, toast, onIncoming }) {
     },
     myName() {
       return identity().name;
+    },
+    // Jump straight to a room (e.g. from an assistant notification). Secret rooms not yet
+    // unlocked in this browser session open the PIN prompt instead.
+    async openRoomById(roomId) {
+      if (!roomId) return showLobby();
+      if (currentRoom?.id === roomId) {
+        lobby.hidden = true;
+        roomView.hidden = false;
+        closePin();
+        if (!pollTimer) pollTimer = setInterval(() => refresh(), 4000);
+        return refresh({ force: true, bottom: true });
+      }
+      const rooms = await showLobby();
+      const room = rooms?.find(r => r.id === roomId);
+      // Bail if the window was closed or the user already picked a room meanwhile.
+      if (!room || root.hidden || currentRoom) return;
+      if (room.secret && !room.unlocked) openPin({ kind: 'unlock', room });
+      else enterRoom(room);
+    },
+    currentRoomId() {
+      return currentRoom?.id || null;
     },
   };
 }
