@@ -482,16 +482,21 @@ const wmp = createWMP({ root: $('#win-wmp'), toast });
 const ie6 = createIE6({ root: $('#win-ie6') });
 // PictoChat alerts: a logged-in user watches ONE room — the one they last entered and chatted in.
 // The assistant announces new messages there from other people; clicking the balloon opens the room.
+const PICTO_REMIND_MS = 2 * 60 * 1000;
 let watchedPictoRoomId = null;
 let lastNotifiedPcId = '';
+let lastNotifiedPcAt = 0;
 let inboxTimer = 0;
-function notifyPictoMessage(msg) {
-  if (!currentUser || !msg || !msg.id || msg.id === lastNotifiedPcId) return;
+function notifyPictoMessage(msg, { force = false } = {}) {
+  if (!currentUser || !msg || !msg.id) return;
+  if (!force && msg.id === lastNotifiedPcId) return;
   if (!wins.pictochat?.hidden && !minimized.has('pictochat') && msg.roomId && pictoChat.currentRoomId() === msg.roomId) {
     lastNotifiedPcId = msg.id;
+    lastNotifiedPcAt = Date.now();
     return;
   }
   lastNotifiedPcId = msg.id;
+  lastNotifiedPcAt = Date.now();
   const where = msg.roomName ? `픽토챗 [${msg.roomName}]에` : '픽토챗에';
   let text;
   if (msg.secret) {
@@ -521,7 +526,10 @@ const pictoChat = createPictoChat({
   onMessageSent: info => {
     if (currentUser && info?.roomId) {
       watchedPictoRoomId = info.roomId;
-      if (info.message?.id) lastNotifiedPcId = info.message.id;
+      if (info.message?.id) {
+        lastNotifiedPcId = info.message.id;
+        lastNotifiedPcAt = Date.now();
+      }
     }
   },
 });
@@ -542,13 +550,19 @@ async function checkPictoInbox() {
     const data = await r.json().catch(() => null);
     if (!currentUser || data?.loggedIn === false) return;
     watchedPictoRoomId = data?.room?.id || null;
-    if (data?.alert && data.alert.id !== lastNotifiedPcId) notifyPictoMessage(data.alert);
+    if (data?.alert) {
+      const isNew = data.alert.id !== lastNotifiedPcId;
+      const dueRemind = !isNew && Date.now() - lastNotifiedPcAt >= PICTO_REMIND_MS;
+      if (isNew || dueRemind) notifyPictoMessage(data.alert, { force: dueRemind });
+    }
   } catch {}
 }
 function startInboxWatch() {
   clearInterval(inboxTimer);
   inboxTimer = 0;
   watchedPictoRoomId = null; // new session/account — the server tells us which room is watched
+  lastNotifiedPcId = '';
+  lastNotifiedPcAt = 0;
   if (!currentUser) return;
   checkPictoInbox();
   inboxTimer = setInterval(checkPictoInbox, 6000);
@@ -558,6 +572,7 @@ function stopInboxWatch() {
   inboxTimer = 0;
   watchedPictoRoomId = null;
   lastNotifiedPcId = '';
+  lastNotifiedPcAt = 0;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && currentUser) checkPictoInbox(); });
 
