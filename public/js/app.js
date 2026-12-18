@@ -246,6 +246,7 @@ function focusWin(id) {
 }
 function openWin(id) {
   const w = wins[id]; if (!w) return;
+  try { visitTrack.app(id); } catch {} // 방문 세션에 '열어 본 창' 기록 (초기화 전 호출이면 건너뜀)
   if (page !== 1) setPage(1);
   if (minimized.has(id)) return restoreWin(id);
   if (w.hidden || w.classList.contains('closing')) {
@@ -592,7 +593,12 @@ const APPS = {
   flip: () => openFlip(0),
   upload: () => { if (!requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return; $('#fileInput').click(); },
 };
-const launch = id => APPS[id]?.();
+const launch = id => {
+  if (!APPS[id]) return;
+  // 방문 세션 기록: 창이 아닌 것(사진 뷰어·광장)도 남기도록 여기서도 기록. 'photos' 아이콘은 사진 뷰어를 엶
+  try { visitTrack.app(({ photos: 'flip', photosFolder: 'photos' })[id] || id); } catch {}
+  return APPS[id]();
+};
 
 /* ============================================================ desktop icons */
 const DESK = [
@@ -1322,7 +1328,7 @@ $('#profileAdminPanel').addEventListener('click', async e => {
 });
 
 /* ---------- admin: visitor analytics (GET api/admin/visits?days=7) ---------- */
-const adminVisits = { data: null, filter: 'all', seq: 0 };
+const adminVisits = { data: null, filter: 'all', ipFilter: 'human', ipQuery: '', open: new Set(), seq: 0 };
 const KST = 'Asia/Seoul';
 const avxNum = n => (Number(n) || 0).toLocaleString('ko-KR');
 const kstParts = d => Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
@@ -1371,7 +1377,7 @@ async function loadAdminVisits() {
   // keep showing stale data during a refresh; only show the loader on first load / after errors
   if (!adminVisits.data) { $('#avxBody').hidden = true; setVisitsState('loading'); }
   try {
-    const r = await fetch('api/admin/visits?days=7', { cache: 'no-store' });
+    const r = await fetch(`api/admin/visits?days=${encodeURIComponent($('#avxDays').value || 7)}`, { cache: 'no-store' });
     if (seq !== adminVisits.seq) return;
     if (!r.ok) {
       const err = (await r.json().catch(() => null))?.error;
@@ -1399,6 +1405,8 @@ function clearAdminVisits() {
   adminVisits.data = null;
   $('#avxBody').hidden = true;
   $('#avxRecent').innerHTML = '';
+  $('#avxIps').innerHTML = '';
+  adminVisits.open.clear();
   $('#btnRefreshVisits').disabled = false;
   $('#adminVisitsSec').classList.remove('is-loading');
   setVisitsState('loading');
@@ -1418,7 +1426,8 @@ function renderAdminVisits() {
   setVisitsState('ready');
   $('#avxBody').hidden = false;
 
-  if (t.day) $('#avxSub').textContent = `KST ${String(t.day).slice(5).replace('-', '/')} 기준, 최근 7일`;
+  const days = Number(d.period?.days) || 7;
+  if (t.day) $('#avxSub').textContent = `KST ${String(t.day).slice(5).replace('-', '/')} 기준, ${days === 1 ? '오늘' : `최근 ${days}일`}`;
 
   // KPI tiles
   $('#avxHuman').textContent = avxNum(t.humanVisits);
@@ -1435,6 +1444,9 @@ function renderAdminVisits() {
   bar.querySelector('.m').style.width = people ? `${100 - deskPct}%` : '0';
   bar.parentElement.title = people ? `데스크톱 ${deskPct}% / 모바일 ${100 - deskPct}%${dev.bot ? ` / 봇 ${avxNum(dev.bot)}` : ''}` : '';
   $('#avxDevSub').textContent = `데스크톱 ${avxNum(desk)} / 모바일 ${avxNum(mob)}`;
+  $('#avxDwell').textContent = t.sessions ? avxDur(t.avgActive) : '-';
+  $('#avxDwellSub').textContent = t.sessions ? `세션 ${avxNum(t.sessions)} · 최장 ${avxDur(t.maxActive)}` : '체류 기록 없음';
+  $('#avxDwell').parentElement.title = d.period?.sessions ? `기간 전체 세션 ${avxNum(d.period.sessions)}개, 평균 체류 ${avxDur(d.period.avgActive)}` : '';
 
   // 24h chart (stacked: human on the baseline, bot above)
   const hours = Array.from({ length: 24 }, (_, h) => {
@@ -1481,8 +1493,122 @@ function renderAdminVisits() {
   $('#avxRefs').innerHTML = refs.length
     ? refs.map(r => `<span class="avx-chip" title="${esc(r.name)} ${avxNum(r.count)}회"><span class="avx-chip-name">${esc(r.name)}</span><b>${avxNum(r.count)}</b></span>`).join('')
     : '<span class="avx-none">기록 없음</span>';
+  const chips = (id, list, label = x => x.name) => {
+    const rows = Array.isArray(list) ? list.slice(0, 8) : [];
+    $(id).innerHTML = rows.length
+      ? rows.map(r => `<span class="avx-chip" title="${esc(label(r))} ${avxNum(r.count)}"><span class="avx-chip-name">${esc(label(r))}</span><b>${avxNum(r.count)}</b></span>`).join('')
+      : '<span class="avx-none">기록 없음</span>';
+  };
+  chips('#avxCountries', d.topCountries);
+  chips('#avxCities', d.topCities);
+  chips('#avxNetworks', d.topNetworks);
+  chips('#avxApps', d.topApps, r => AVX_APPS[r.name] || r.name);
 
+  renderAdminIps();
   renderAdminVisitsRecent();
+}
+
+const AVX_APPS = {
+  photos: '사진 폴더', music: '음악', youtube: 'YouTube', wmp: 'Media Player', ie6: 'Internet Explorer',
+  pictochat: 'PictoChat', guest: '방명록', profile: '프로필', backgrounds: '배경화면',
+  flip: '사진 보기', plaza: '광장', upload: '사진 올리기',
+};
+const AVX_NET_KIND = { mobile: '모바일망', wired: '유선', mixed: '', research: '연구망', cloud: '클라우드·서버' };
+function avxDur(ms) {
+  const sec = Math.round((Number(ms) || 0) / 1000);
+  if (sec < 60) return `${sec}초`;
+  const m = Math.floor(sec / 60), h = Math.floor(m / 60);
+  if (h) return `${h}시간 ${m % 60}분`;
+  return sec % 60 && m < 10 ? `${m}분 ${sec % 60}초` : `${m}분`;
+}
+const avxFlag = cc => (/^[A-Z]{2}$/.test(cc || '') ? String.fromCodePoint(...[...cc].map(c => 0x1f1a5 + c.charCodeAt(0))) : '');
+function avxPlace(geo, network) {
+  if (!geo) return '';
+  const where = geo.cc === 'KR' ? [geo.region, geo.city?.replace(/\s*\(.*\)$/, '')] : [geo.country, geo.city];
+  return [avxFlag(geo.cc), where.filter(Boolean).join(' '), network?.name].filter(Boolean).join(' ');
+}
+const kstFull = ts => {
+  const d = new Date(ts);
+  if (isNaN(d)) return '';
+  const p = kstParts(d);
+  return `${p.month}/${p.day} ${p.hour === '24' ? '00' : p.hour}:${p.minute}`;
+};
+const avxAgo = ts => {
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (s < 90) return '방금';
+  if (s < 3600) return `${Math.round(s / 60)}분 전`;
+  if (s < 86400) return `${Math.round(s / 3600)}시간 전`;
+  return `${Math.round(s / 86400)}일 전`;
+};
+
+function avxIpDetail(g) {
+  const geo = g.geo || {}, c = g.client || {}, u = g.uaDetail || {};
+  const row = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : '');
+  const join = (...xs) => xs.filter(Boolean).join(' · ');
+  const mapLink = Number.isFinite(geo.lat)
+    ? ` <a href="https://www.openstreetmap.org/?mlat=${geo.lat}&mlon=${geo.lon}#map=12/${geo.lat}/${geo.lon}" target="_blank" rel="noopener">지도</a>` : '';
+  const kindLabel = AVX_NET_KIND[g.network?.kind] || '';
+  const sessions = (g.sessions || []).map(s => `<tr>
+      <td>${esc(kstFull(s.start))}${s.isNew ? ' <span class="avx-new">첫 방문</span>' : ''}</td>
+      <td><b>${esc(avxDur(s.active))}</b></td><td>${esc(avxDur(s.busy))}</td><td>${esc(avxDur(s.open))}</td>
+      <td>${avxNum(s.acts)}</td><td>${avxNum(s.loads)}</td>
+      <td class="avx-sess-apps">${esc((s.apps || []).map(a => AVX_APPS[a] || a).join(', ') || '-')}${s.user ? ` <span class="avx-sess-user">${esc(s.user)}</span>` : ''}${s.ips ? ` <span class="avx-sess-ips" title="${esc(s.ips.join(' → '))}">IP ${s.ips.length}개</span>` : ''}</td>
+    </tr>`).join('');
+  return `<dl class="avx-dl">
+    ${row('위치', geo.cc ? esc(join(`${avxFlag(geo.cc)} ${geo.country || geo.cc}`, geo.region, geo.city)) + mapLink : '')}
+    ${row('통신사', geo.org || g.network ? esc(join(g.network?.name !== geo.org ? g.network?.name : '', geo.org && `${geo.org}${geo.asn ? ` (AS${geo.asn})` : ''}`, kindLabel)) : '')}
+    ${row('기간', esc(join(g.first && `${kstFull(g.first)} ~ ${kstFull(g.last)}`, g.days > 1 && `${g.days}일에 걸쳐 방문`)))}
+    ${row('방문', esc(join(`페이지 로드 ${avxNum(g.visits)}회`, `카운터 반영 ${avxNum(g.counted)}`, `세션(탭) ${avxNum(g.sessionCount)}개`, g.browsers && `브라우저 ${g.browsers}개`, g.botHits && `봇 판정 ${avxNum(g.botHits)}`)))}
+    ${row('체류', g.sessionCount ? esc(join(`화면 ${avxDur(g.active)}`, `활동 ${avxDur(g.busy)}`, `탭 열림 ${avxDur(g.open)}`, `세션 평균 ${avxDur(g.active / g.sessionCount)}`, `클릭·입력 ${avxNum(g.acts)}회`)) : '<span class="avx-muted">기록 없음 (이번 업데이트 전 방문)</span>')}
+    ${row('로그인', g.users?.length ? g.users.map(n => `<span class="avx-user">${esc(n)}</span>`).join(' ') : '')}
+    ${row('기기', esc(join(c.model || (u.model !== 'iPhone' && u.model !== 'iPad' ? u.model : '') || u.model, c.osVer && `OS ${c.osVer}`, c.gpu && `GPU ${c.gpu}`)))}
+    ${row('브라우저', g.clients?.length ? g.clients.map(x => `${esc(x.name)}${g.clients.length > 1 ? ` <small>×${x.count}</small>` : ''}`).join('<br>') : '')}
+    ${row('화면', esc(join(c.screen && `화면 ${c.screen}`, c.vp && `창 ${c.vp}`, c.dpr && `배율 ${c.dpr}`, c.touch ? `터치 ${c.touch}점` : '', c.dark !== undefined && (c.dark ? '다크 모드' : '라이트 모드'), c.pwa && '홈 화면 앱')))}
+    ${row('사양', esc(join(c.platform, c.cores && `CPU ${c.cores}코어`, c.mem && `메모리 ${c.mem}GB+`)))}
+    ${row('언어·시간대', esc(join(c.langs || c.lang || g.langs?.join(', '), c.tz && (c.tz === 'Asia/Seoul' ? c.tz : `${c.tz} (한국 외)`))))}
+    ${row('연결', esc(join(c.net && c.net.toUpperCase(), c.downlink && `${c.downlink}Mbps`, c.rtt && `RTT ${c.rtt}ms`, c.saveData && '데이터 절약')))}
+    ${row('유입', g.referers?.length ? g.referers.map(r => `${esc(r.name === '직접 접속' ? r.name : avxHost(r.name))}${r.count > 1 ? ` <small>×${r.count}</small>` : ''}`).join(', ') + (c.landing ? ` <small>(${esc(c.landing)})</small>` : '') : '')}
+    ${row('열어 본 창', g.apps?.length ? g.apps.map(a => `${esc(AVX_APPS[a.name] || a.name)}${a.count > 1 ? ` <small>×${a.count}</small>` : ''}`).join(', ') : '')}
+    ${row('시간대', g.hours?.length ? esc(g.hours.map(h => `${h.hour}시${h.count > 1 ? `(${h.count})` : ''}`).join(' ')) : '')}
+    ${row('봇 사유', g.botReasons?.length ? esc(g.botReasons.map(r => `${avxReason(r.name)} ${r.count}`).join(', ')) : '')}
+    ${row('접속 주소', g.hosts?.length ? esc(g.hosts.join(', ')) : '')}
+    ${row('UA', g.ua ? `<code class="avx-ua">${esc(g.ua)}</code>` : '')}
+  </dl>
+  ${sessions ? `<div class="avx-sess-wrap"><table class="avx-sess"><thead><tr><th>시작</th><th>체류</th><th>활동</th><th>탭</th><th>입력</th><th>로드</th><th>열어 본 창</th></tr></thead><tbody>${sessions}</tbody></table></div>` : ''}`;
+}
+
+function renderAdminIps() {
+  const all = Array.isArray(adminVisits.data?.visitors) ? adminVisits.data.visitors : [];
+  const f = adminVisits.ipFilter, q = adminVisits.ipQuery.trim().toLowerCase();
+  const rows = all.filter(g => (f === 'all' || (f === 'human' ? g.kind === 'human' : g.kind !== 'human'))
+    && (!q || [g.ip, g.geo?.country, g.geo?.region, g.geo?.city, g.geo?.org, g.network?.name, ...(g.users || [])]
+      .some(x => String(x || '').toLowerCase().includes(q))));
+  $('#avxIpCount').textContent = all.length ? `(${rows.length}/${all.length})` : '';
+  const list = $('#avxIps');
+  if (!rows.length) {
+    list.innerHTML = `<li class="avx-row-empty">${all.length ? '조건에 맞는 IP가 없습니다' : '기록 없음'}</li>`;
+    return;
+  }
+  list.innerHTML = rows.map(g => {
+    const u = g.uaDetail || {};
+    const dev = g.kind !== 'human' ? 'bot' : g.device === 'mobile' ? 'mob' : 'desk';
+    const net = AVX_NET_KIND[g.network?.kind];
+    const summary = g.kind === 'human'
+      ? [g.sessionCount ? `체류 ${avxDur(g.active)}` : '', `방문 ${avxNum(g.visits || g.sessionCount)}`, g.sessionCount > 1 ? `세션 ${g.sessionCount}` : '']
+      : [`봇 ${avxNum(g.botHits)}`, g.blocked ? `차단 ${avxNum(g.blocked)}` : '', avxReason(g.botReasons?.[0]?.name)];
+    const client = g.client?.model || [u.model, g.clients?.[0]?.name?.split(' · ').slice(u.model ? 1 : 0, 3).join(' · ')].filter(Boolean).join(' · ');
+    return `<li class="avx-iprow k-${g.kind}"><details data-ip="${esc(g.ip)}"${adminVisits.open.has(g.ip) ? ' open' : ''}>
+      <summary>
+        <span class="avx-main">
+          <span class="avx-line1"><code class="avx-ip">${esc(g.ip)}</code><span class="avx-dev ${dev}" aria-hidden="true"></span><span class="avx-client">${esc(client || '')}</span>
+            ${(g.users || []).slice(0, 2).map(n => `<span class="avx-user">${esc(n)}</span>`).join('')}</span>
+          <span class="avx-line2">${esc([avxPlace(g.geo, g.network), net].filter(Boolean).join(' · ') || '위치 정보 없음')}</span>
+        </span>
+        <span class="avx-ipstat"><b>${esc(summary.filter(Boolean).join(' · '))}</b><small>${esc(avxAgo(g.last))}</small></span>
+      </summary>
+      <div class="avx-ipbody">${adminVisits.open.has(g.ip) ? avxIpDetail(g) : ''}</div>
+    </details></li>`;
+  }).join('');
 }
 
 function renderAdminVisitsRecent() {
@@ -1504,13 +1630,17 @@ function renderAdminVisitsRecent() {
     const client = [v.browser, v.os].filter(Boolean).join(' / ') || (v.device === 'bot' ? '알 수 없는 봇' : '알 수 없음');
     const uname = v.user && typeof v.user === 'object' ? v.user.name : v.user;
     const devIco = v.device === 'mobile' ? 'mob' : v.device === 'bot' || kind !== 'human' ? 'bot' : 'desk';
-    const detail = kind === 'human'
+    const place = avxPlace(v.geo, v.network);
+    const detail = [kind === 'human'
       ? (v.referer ? `↳ ${avxHost(v.referer)}` : '직접 접속')
-      : avxReason(v.botReason);
+      : avxReason(v.botReason), place].filter(Boolean).join(' · ');
     const tip = [
       v.ua ? `UA: ${v.ua}` : 'UA: (없음)',
       v.referer ? `Referer: ${v.referer}` : '',
       v.host ? `Host: ${v.host}` : '',
+      v.geo ? `위치: ${[v.geo.country, v.geo.region, v.geo.city].filter(Boolean).join(' ')}` : '',
+      v.geo?.org ? `통신사: ${v.geo.org} (AS${v.geo.asn})` : '',
+      v.lang ? `언어: ${v.lang}` : '',
       v.botReason ? `사유: ${v.botReason}` : '',
       v.counted ? '카운터 반영됨' : '카운터 미반영',
     ].filter(Boolean).join('\n');
@@ -1546,6 +1676,32 @@ $('#avxFilter').addEventListener('click', e => {
   renderAdminVisitsRecent();
   $('#avxRecent').scrollTop = 0;
 });
+// IP별 방문자: 펼칠 때만 상세를 그림('toggle'은 버블링되지 않아 capture로 받음). 새로고침해도 펼친 상태 유지.
+$('#avxIps').addEventListener('toggle', e => {
+  const det = e.target.closest?.('details[data-ip]');
+  if (!det) return;
+  const ip = det.dataset.ip;
+  if (det.open) {
+    adminVisits.open.add(ip);
+    const g = adminVisits.data?.visitors?.find(x => x.ip === ip);
+    const body = det.querySelector('.avx-ipbody');
+    if (g && !body.childElementCount) body.innerHTML = avxIpDetail(g);
+  } else adminVisits.open.delete(ip);
+}, true);
+$('#avxIpFilter').addEventListener('click', e => {
+  const pill = e.target.closest('[data-avx-ipf]');
+  if (!pill || pill.classList.contains('on')) return;
+  sfx.click();
+  adminVisits.ipFilter = pill.dataset.avxIpf;
+  $('#avxIpFilter').querySelectorAll('[data-avx-ipf]').forEach(p => {
+    const on = p === pill;
+    p.classList.toggle('on', on);
+    p.setAttribute('aria-selected', String(on));
+  });
+  renderAdminIps();
+});
+$('#avxIpSearch').addEventListener('input', e => { adminVisits.ipQuery = e.target.value; renderAdminIps(); });
+$('#avxDays').addEventListener('change', () => { sfx.click(); loadAdminVisits(); });
 
 // Small × button shown to admins on posts (guestbook, photo comments; PictoChat has its own).
 function adminDeleteButton(kind, ...ids) {
@@ -1762,10 +1918,107 @@ async function initAuth() {
   }
 }
 
+/* ---------- 방문 세션: 체류 시간·활동·열어 본 창 (관리자 방문자 분석용) ----------
+   탭 하나가 세션 하나(sessionStorage). 새로고침해도 이어서 누적하고, 30초마다·탭을 숨길 때 서버에 보냅니다.
+   active = 화면에 보인 시간, busy = 그중 최근 60초 안에 입력이 있던 시간, open = 탭이 열려 있던 시간. */
+const visitTrack = (() => {
+  const KEY = 'aero.sess';
+  let st;
+  try { st = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch {}
+  if (!st || !/^[a-z0-9]{16,40}$/.test(st.sid || '')) {
+    const rnd = crypto.getRandomValues(new Uint8Array(12));
+    st = { sid: Array.from(rnd, b => b.toString(36).padStart(2, '0')).join('').slice(0, 24).padEnd(16, '0'), active: 0, open: 0, busy: 0, acts: 0, loads: 0, apps: [] };
+  }
+  st.loads++;
+  let lastTick = performance.now(), lastInput = -Infinity, sentAt = 0, sentSig = '', clientSent = false;
+  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+  // 지난 tick 이후 구간이 보였는지는 구간 시작 때 상태로 판단 (숨겨진 직후 tick에서도 그 앞 시간을 셈)
+  let shown = document.visibilityState === 'visible';
+  const tick = () => {
+    const now = performance.now(), dt = Math.min(now - lastTick, 60_000); // 잠든 기기에서 깨어난 큰 간격은 버림
+    lastTick = now;
+    st.open += dt;
+    const wasShown = shown;
+    shown = document.visibilityState === 'visible';
+    if (wasShown) {
+      st.active += dt;
+      if (now - lastInput < 60_000) st.busy += dt;
+    }
+  };
+  // 기기 정보는 페이지마다 첫 핑에 한 번 (방문 POST를 건너뛴 새로고침 탭도 세션에 기기 정보가 남도록)
+  const payload = end => {
+    const client = clientSent ? undefined : clientInfo();
+    clientSent = true;
+    return JSON.stringify({ sid: st.sid, active: Math.round(st.active), open: Math.round(st.open), busy: Math.round(st.busy), acts: st.acts, loads: st.loads, apps: st.apps, end, client });
+  };
+  const ping = (end = false) => {
+    tick(); save();
+    const sig = `${Math.round(st.active / 5000)}|${st.acts}|${st.apps.length}|${end}`;
+    if (sig === sentSig && !end) return;
+    sentSig = sig; sentAt = Date.now();
+    const body = payload(end);
+    if (end && navigator.sendBeacon?.('api/visit/ping', new Blob([body], { type: 'text/plain' }))) return;
+    fetch('api/visit/ping', { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
+  };
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    addEventListener(type, () => { tick(); lastInput = performance.now(); st.acts++; }, { passive: true, capture: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') ping(true);
+    else tick(); // 숨겨져 있던 구간은 버리고 지금부터 다시 셈
+  });
+  addEventListener('pagehide', () => ping(true));
+  setInterval(() => { if (document.visibilityState === 'visible' || Date.now() - sentAt > 120_000) ping(); }, 30_000);
+  return {
+    sid: st.sid,
+    app(id) { if (id && !st.apps.includes(id) && st.apps.length < 24) { st.apps.push(id); save(); } },
+  };
+})();
+
+let clientInfoCache;
+function clientInfo() {
+  if (clientInfoCache) return clientInfoCache;
+  const nav = navigator, c = nav.connection || {};
+  let gpu = null;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {}
+  clientInfoCache = {
+    lang: nav.language, langs: (nav.languages || []).join(','), tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: `${screen.width}x${screen.height}`, vp: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio,
+    cores: nav.hardwareConcurrency, mem: nav.deviceMemory, touch: nav.maxTouchPoints,
+    platform: nav.userAgentData?.platform || nav.platform, gpu,
+    net: c.effectiveType, downlink: c.downlink, rtt: c.rtt, saveData: c.saveData,
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    pwa: matchMedia('(display-mode: standalone)').matches || nav.standalone === true,
+    ref: document.referrer, landing: (location.search + location.hash).slice(0, 200),
+  };
+  return clientInfoCache;
+}
+async function clientInfoFull() {
+  const info = clientInfo();
+  try { // 안드로이드 Chrome은 축소된 UA 대신 이걸로 기종·OS 버전을 알려 줌
+    const hi = await navigator.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']);
+    if (hi?.model) info.model = hi.model;
+    if (hi?.platformVersion) {
+      // Windows는 UA로 10/11 구분이 안 됨: platformVersion 13 이상이 11
+      info.osVer = info.platform === 'Windows' ? (parseInt(hi.platformVersion, 10) >= 13 ? '11' : '10') : hi.platformVersion;
+    }
+  } catch {}
+  return info;
+}
+
 (async () => {
   try {
     let v = JSON.parse(sessionStorage.getItem('aero.visit2') || 'null');
-    if (!v) { v = await (await fetch('api/visit', { method: 'POST' })).json(); sessionStorage.setItem('aero.visit2', JSON.stringify(v)); }
+    if (!v) {
+      const body = JSON.stringify({ sid: visitTrack.sid, ...await clientInfoFull() });
+      v = await (await fetch('api/visit', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } })).json();
+      sessionStorage.setItem('aero.visit2', JSON.stringify(v));
+    }
     $('#today').textContent = v.today.toLocaleString(); $('#total').textContent = v.total.toLocaleString();
     setMeters(v);
   } catch {}

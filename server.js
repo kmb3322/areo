@@ -14,6 +14,7 @@ const net = require('net');
 const { WebSocketServer } = require('ws');
 const { browserRouter, closeBrowser, attachSocket, findSocketTab } = require('./browser-engine');
 const { authRouter, requireAuth, isAdmin, sanitize, getSessionUser, getAccountById } = require('./auth');
+const geoip = require('./geoip');
 
 const PORT = Number(process.env.PORT || 8090);
 const ROOT = __dirname;
@@ -914,7 +915,10 @@ async function api(req, res, p, urlObj) {
   }
 
   if (p === '/api/visit' && req.method === 'POST') {
-    return recordVisit(req, res);
+    return await recordVisit(req, res);
+  }
+  if (p === '/api/visit/ping' && req.method === 'POST') {
+    return await recordVisitPing(req, res);
   }
   if (p === '/api/admin/visits' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
@@ -1146,17 +1150,23 @@ function sanitizedReferer(value) {
   return '';
 }
 
-function logVisit(req, { ts, ip, visitor, isNew, counted, blocked }) {
+function logVisit(req, { ts, ip, visitor, isNew, counted, blocked, sid = null, client = null, vh = null }) {
   try {
     const kst = new Date(ts + KST_OFFSET);
     const entry = {
       ts, day: kst.toISOString().slice(0, 10), hour: kst.getUTCHours(), ip,
       ua: (req.headers['user-agent'] || '').slice(0, 240),
       ...visitor,
-      referer: sanitizedReferer(req.headers.referer),
+      // POST /api/visit의 Referer는 항상 이 사이트 자신이라, 실제 유입 경로는 클라이언트가 보낸 document.referrer를 씁니다.
+      referer: client?.ref || sanitizedReferer(req.headers.referer),
       host: (req.headers.host || '').slice(0, 255),
       user: getSessionUser(req)?.name || null,
       isNew, counted, blocked,
+      lang: acceptLang(req),
+      geo: geoip.lookup(ip),
+      ...(sid ? { sid } : {}),
+      ...(vh ? { vh } : {}),
+      ...(client ? { client } : {}),
     };
     const line = JSON.stringify(entry) + '\n';
     const shouldRotate = visitLogWrites++ % 50 === 0;
@@ -1214,7 +1224,124 @@ function setVisitCookie(req, res, vid) {
   res.setHeader('Set-Cookie', `aero_vid=${vid}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}${domain}`);
 }
 
-function recordVisit(req, res) {
+// --- 방문 세션 (탭 하나 = 세션 하나): 체류 시간·활동·열어 본 창 -----------------------------
+// 클라이언트가 sessionStorage에 sid를 만들고, 첫 방문 POST /api/visit에 기기 정보를 함께 보낸 뒤
+// 30초마다·탭을 숨길 때 POST /api/visit/ping으로 누적 시간을 보냅니다. 값은 항상 최댓값으로만 갱신.
+const VISIT_SESSIONS_FILE = path.join(DATA, 'visit-sessions.json');
+const VISIT_SESSION_KEEP = 30 * 86_400_000;
+const VISIT_SESSION_MAX = 4000;
+const SID_RE = /^[a-z0-9]{16,40}$/;
+const APP_RE = /^[a-z0-9_-]{1,24}$/i;
+const visitSessions = new Map();
+let visitSessionsDirty = false;
+try {
+  for (const s of JSON.parse(fs.readFileSync(VISIT_SESSIONS_FILE, 'utf8'))) if (s?.sid) visitSessions.set(s.sid, s);
+} catch {}
+
+function saveVisitSessions(sync = false) {
+  if (!visitSessionsDirty) return;
+  visitSessionsDirty = false;
+  const cutoff = Date.now() - VISIT_SESSION_KEEP;
+  for (const [sid, s] of visitSessions) if (s.last < cutoff) visitSessions.delete(sid);
+  const list = [...visitSessions.values()].sort((a, b) => a.last - b.last).slice(-VISIT_SESSION_MAX);
+  if (list.length < visitSessions.size) {
+    visitSessions.clear();
+    for (const s of list) visitSessions.set(s.sid, s);
+  }
+  const payload = JSON.stringify(list);
+  const tmp = `${VISIT_SESSIONS_FILE}.${process.pid}.tmp`;
+  if (sync) {
+    try { fs.writeFileSync(tmp, payload, { mode: 0o600 }); fs.renameSync(tmp, VISIT_SESSIONS_FILE); } catch {}
+    return;
+  }
+  fsp.writeFile(tmp, payload, { mode: 0o600 }).then(() => fsp.rename(tmp, VISIT_SESSIONS_FILE))
+    .catch(error => console.error('Visit session write failed', error));
+}
+setInterval(saveVisitSessions, 15_000).unref();
+
+const clip = (value, limit) => typeof value === 'string'
+  ? value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, ' ').trim().slice(0, limit) || null
+  : null;
+const finiteIn = (value, min, max) => (Number.isFinite(value) && value >= min && value <= max ? value : null);
+
+function acceptLang(req) {
+  return clip(String(req.headers['accept-language'] || '').split(',', 1)[0], 24);
+}
+
+// 클라이언트가 보낸 기기·브라우저 정보. 모르는 키는 버리고 길이·범위를 제한합니다.
+function sanitizeClient(body) {
+  if (!body || typeof body !== 'object') return null;
+  const ref = sanitizedReferer(body.ref);
+  const out = {
+    lang: clip(body.lang, 24), langs: clip(body.langs, 80), tz: clip(body.tz, 48),
+    screen: clip(body.screen, 24), vp: clip(body.vp, 24), dpr: finiteIn(body.dpr, 0.1, 10),
+    cores: finiteIn(body.cores, 1, 512), mem: finiteIn(body.mem, 0.1, 1024), touch: finiteIn(body.touch, 0, 64),
+    platform: clip(body.platform, 40), model: clip(body.model, 60), osVer: clip(body.osVer, 24),
+    gpu: clip(body.gpu, 120), net: clip(body.net, 12), downlink: finiteIn(body.downlink, 0, 10_000),
+    rtt: finiteIn(body.rtt, 0, 60_000), saveData: body.saveData === true || null,
+    dark: typeof body.dark === 'boolean' ? body.dark : null, pwa: body.pwa === true || null,
+    ref: ref && !/^https?:\/\/(?:www\.)?withoutuitsawasteoftime\.com\//i.test(ref) ? ref : null,
+    landing: clip(body.landing, 200),
+  };
+  for (const k of Object.keys(out)) if (out[k] === null) delete out[k];
+  return Object.keys(out).length ? out : null;
+}
+
+async function readSmallJson(req) {
+  try {
+    const buf = await readBody(req, 4096);
+    return buf.length ? JSON.parse(buf.toString('utf8')) : null;
+  } catch { return null; }
+}
+
+function touchVisitSession(req, sid, ip, ts) {
+  let s = visitSessions.get(sid);
+  if (!s) {
+    s = { sid, ip, ips: [ip], start: ts, last: ts, active: 0, open: 0, busy: 0, acts: 0, loads: 0, apps: [], ua: (req.headers['user-agent'] || '').slice(0, 240) };
+    visitSessions.set(sid, s);
+  }
+  s.last = ts;
+  if (ip && !s.ips.includes(ip) && s.ips.length < 8) s.ips.push(ip); // 모바일이 Wi-Fi↔LTE를 오가면 IP가 바뀜
+  s.ip = ip || s.ip;
+  const user = getSessionUser(req)?.name;
+  if (user) s.user = user;
+  visitSessionsDirty = true;
+  return s;
+}
+
+async function recordVisitPing(req, res) {
+  const body = await readSmallJson(req);
+  const ua = req.headers['user-agent'] || '';
+  const sid = typeof body?.sid === 'string' ? body.sid : '';
+  if (!SID_RE.test(sid) || !ua || BOT_UA_RE.test(ua) || AI_BOT_RE.test(ua)) return send(res, 204, '');
+  const ts = Date.now();
+  const s = touchVisitSession(req, sid, clientIp(req), ts);
+  // 누적값은 클라이언트가 탭 단위로 유지 → 서버는 더 큰 값만 받습니다(같은 핑이 두 번 와도 안전).
+  for (const key of ['active', 'open', 'busy']) {
+    const v = finiteIn(body[key], 0, 7 * 86_400_000);
+    if (v !== null) s[key] = Math.max(s[key] || 0, Math.round(v));
+  }
+  const acts = finiteIn(body.acts, 0, 1e7);
+  if (acts !== null) s.acts = Math.max(s.acts || 0, Math.round(acts));
+  const loads = finiteIn(body.loads, 0, 1e5);
+  if (loads !== null) s.loads = Math.max(s.loads || 0, Math.round(loads));
+  if (Array.isArray(body.apps)) {
+    for (const app of body.apps.slice(0, 40)) {
+      if (typeof app === 'string' && APP_RE.test(app) && !s.apps.includes(app) && s.apps.length < 24) s.apps.push(app);
+    }
+  }
+  if (!s.client) {
+    const client = sanitizeClient(body.client);
+    if (client) s.client = client;
+  }
+  if (body.end === true) s.ended = ts;
+  return send(res, 204, '');
+}
+
+async function recordVisit(req, res) {
+  const body = await readSmallJson(req); // 먼저 읽어 둠: 아래 카운터 갱신 사이에 await가 끼지 않게
+  const sid = typeof body?.sid === 'string' && SID_RE.test(body.sid) ? body.sid : null;
+  const client = sanitizeClient(body);
   const ts = Date.now();
   const day = new Date(ts + KST_OFFSET).toISOString().slice(0, 10);
   const v = visitCounter(day);
@@ -1242,7 +1369,14 @@ function recordVisit(req, res) {
     if (isNew) setVisitCookie(req, res, vid);
   }
 
-  logVisit(req, { ts, ip, visitor, isNew, counted, blocked: false });
+  const vh = vid ? visitHash(vid) : null; // 같은 브라우저(쿠키)를 세션끼리 잇는 용도. 원래 값은 남기지 않음
+  if (!visitor.bot && sid) {
+    const s = touchVisitSession(req, sid, ip, ts);
+    if (client) s.client = { ...s.client, ...client };
+    if (vh) s.vh = vh;
+    s.isNew = s.isNew ?? isNew;
+  }
+  logVisit(req, { ts, ip, visitor, isNew, counted, blocked: false, sid: visitor.bot ? null : sid, client: visitor.bot ? null : client, vh });
   return send(res, 200, { total: v.total, today: v.today, day: v.day });
 }
 
@@ -1270,6 +1404,139 @@ function topVisitCounts(counts, field) {
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([key, count]) => ({ [field]: key, count }));
 }
 
+// UA에서 더 뽑을 수 있는 것: OS·브라우저 버전, 앱 내 브라우저(카카오톡 등), 안드로이드 기종 코드.
+const IN_APP_BROWSERS = [
+  ['카카오톡', /KAKAOTALK/i], ['인스타그램', /Instagram/i], ['페이스북', /FBAN|FBAV|FB_IAB/i],
+  ['네이버', /NAVER\(inapp|NAVER\//i], ['라인', /\bLine\//i], ['에브리타임', /everytime/i],
+  ['디스코드', /Discord/i], ['텔레그램', /Telegram/i], ['X(트위터)', /Twitter/i], ['당근', /daangn/i],
+  ['밴드', /BAND\//i], ['틱톡', /musical_ly|TikTok|BytedanceWebview/i], ['슬랙', /Slack/i],
+];
+function uaDetail(ua = '') {
+  const pick = re => re.exec(ua)?.[1]?.replace(/_/g, '.') || null;
+  const osVer = pick(/iPhone OS ([\d_]+)/) || pick(/CPU OS ([\d_]+)/) || pick(/Android ([\d.]+)/)
+    || pick(/Mac OS X ([\d_.]+)/) || pick(/CrOS \S+ ([\d.]+)/)
+    || ({ '10.0': '10/11', '6.3': '8.1', '6.2': '8', '6.1': '7' })[pick(/Windows NT ([\d.]+)/)] || null;
+  const browserVer = pick(/(?:SamsungBrowser|Whale|Edg[AeiOS]*|OPR|Firefox|FxiOS|CriOS)\/([\d]+)/)
+    || pick(/Chrome\/(\d+)/) || pick(/Version\/([\d.]+).*Safari/);
+  const app = IN_APP_BROWSERS.find(([, re]) => re.test(ua))?.[0] || null;
+  let model = /Android [\d.]+; (?:[a-z]{2}[-_][a-z]{2}; )?([^;)]+?)(?: Build\/[^;)]*)?[;)]/i.exec(ua)?.[1]?.trim() || null;
+  if (model === 'K' || /^wv$/i.test(model || '')) model = null; // UA 축소(Chrome 110+)로 가려진 기종
+  if (!model && /iPad/.test(ua)) model = 'iPad';
+  else if (!model && /iPhone/.test(ua)) model = 'iPhone';
+  return { osVer, browserVer, app, model };
+}
+
+// 한국 통신사 ASN → 알기 쉬운 이름과 망 종류. 모바일망이면 LTE/5G로 접속한 것.
+const KR_CARRIERS = {
+  9644: ['SKT', 'mobile'], 17853: ['LG U+', 'mobile'], 4766: ['KT', 'mixed'], 9318: ['SK브로드밴드', 'wired'],
+  17858: ['LG U+', 'wired'], 3786: ['LG U+(데이콤)', 'wired'], 9286: ['KT', 'wired'], 10036: ['딜라이브', 'wired'],
+  38091: ['LG헬로비전', 'wired'], 17839: ['LG헬로비전', 'wired'], 9848: ['세종텔레콤', 'wired'], 9457: ['딜라이브', 'wired'],
+  4670: ['신세계아이앤씨', 'wired'], 9768: ['KT', 'wired'], 23574: ['KT', 'wired'], 17840: ['티브로드', 'wired'],
+  1237: ['KREONET(연구망)', 'research'], 17579: ['KREONET(연구망)', 'research'], 9270: ['KOREN(연구망)', 'research'],
+};
+const CLOUD_ASNS = new Set([14618, 16509, 396982, 15169, 8075, 14061, 393406, 24940, 16276, 20473, 63949, 20940,
+  31898, 45102, 132203, 13335, 54113, 12876, 16265, 28753, 30633, 7203, 36351, 51167, 9009, 33425, 37963, 38365]);
+const CLOUD_ORG_RE = /\b(?:aws|amazon|google cloud|azure|microsoft|oracle|alibaba|aliyun|tencent|digital\s?ocean|hetzner|ovh|vultr|choopa|linode|akamai|cloudflare|fastly|scaleway|leaseweb|contabo|m247|coreweave|data ?cent(?:er|re)|hosting|servers?\b|cloud)\b/i;
+function networkInfo(geo) {
+  if (!geo?.asn && !geo?.org) return null;
+  const [name, kind] = KR_CARRIERS[geo.asn] || [geo.org, null];
+  const cloud = CLOUD_ASNS.has(geo.asn) || (!KR_CARRIERS[geo.asn] && CLOUD_ORG_RE.test(geo.org || ''));
+  return { name, kind: kind || (cloud ? 'cloud' : null) };
+}
+
+const selfReferer = ref => !ref || /^https?:\/\/(?:www\.)?withoutuitsawasteoftime\.com\//i.test(ref)
+  || /^https?:\/\/(?:localhost|127\.0\.0\.1|172\.19\.0\.2|217\.142\.252\.226)(?::\d+)?\//.test(ref);
+
+function addCount(map, key, n = 1) { if (key) map.set(key, (map.get(key) || 0) + n); }
+const countList = (map, limit = 8) => [...map].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name, count]) => ({ name, count }));
+
+function sessionView(s) {
+  return {
+    sid: s.sid, start: s.start, last: s.last, ended: s.ended || null, ip: s.ip, ips: s.ips?.length > 1 ? s.ips : undefined,
+    active: s.active || 0, open: s.open || 0, busy: s.busy || 0, acts: s.acts || 0, loads: s.loads || 0,
+    apps: s.apps || [], user: s.user || null, isNew: s.isNew ?? null, client: s.client || null, vh: s.vh || null,
+  };
+}
+
+// IP별 방문자 묶음: 방문 기록(로그) + 세션(체류 시간) + 위치·통신사 + 기기 정보.
+function visitorsByIp(entries, sessions, fromTs) {
+  const byIp = new Map();
+  const get = ip => {
+    let g = byIp.get(ip);
+    if (!g) {
+      g = { ip, first: Infinity, last: 0, visits: 0, counted: 0, botHits: 0, blocked: 0, users: new Set(), browsers: new Set(),
+        clients: new Map(), referers: new Map(), botReasons: new Map(), hours: new Map(), days: new Set(), sessions: [], hosts: new Set(), langs: new Set() };
+      byIp.set(ip, g);
+    }
+    return g;
+  };
+  for (const e of entries) {
+    if (e.ts < fromTs || !e.ip) continue;
+    const g = get(e.ip);
+    g.first = Math.min(g.first, e.ts);
+    g.last = Math.max(g.last, e.ts);
+    g.days.add(e.day);
+    if (e.bot) {
+      g.botHits++;
+      if (e.blocked) g.blocked++;
+      addCount(g.botReasons, e.botReason);
+      if (!g.lastBotUa && e.ua) g.lastBotUa = e.ua;
+      continue;
+    }
+    g.visits++;
+    if (e.counted) g.counted++;
+    if (e.user) g.users.add(e.user);
+    if (e.vh) g.browsers.add(e.vh);
+    if (e.lang) g.langs.add(e.lang);
+    if (e.host) g.hosts.add(e.host);
+    addCount(g.hours, e.hour);
+    const d = uaDetail(e.ua);
+    const label = [d.model && d.model !== 'iPhone' && d.model !== 'iPad' ? d.model : (d.model || null),
+      [e.os, d.osVer].filter(Boolean).join(' '), [e.browser, d.browserVer].filter(Boolean).join(' '), d.app && `${d.app} 앱`]
+      .filter(Boolean).join(' · ');
+    addCount(g.clients, label || e.ua?.slice(0, 60) || '알 수 없음');
+    const ref = selfReferer(e.referer) ? null : e.referer;
+    addCount(g.referers, ref || '직접 접속');
+    if (!g.ua || e.ts >= g.uaTs) { g.ua = e.ua; g.uaTs = e.ts; g.device = e.device; }
+  }
+  for (const s of sessions) {
+    if (s.last < fromTs) continue;
+    for (const ip of s.ips?.length ? s.ips : [s.ip]) {
+      if (!ip) continue;
+      const g = get(ip);
+      g.sessions.push(s);
+      g.first = Math.min(g.first, s.start);
+      g.last = Math.max(g.last, s.last);
+      if (s.user) g.users.add(s.user);
+      if (s.vh) g.browsers.add(s.vh);
+      if (!g.ua && s.ua) { g.ua = s.ua; g.uaTs = s.start; }
+    }
+  }
+  return [...byIp.values()].map(g => {
+    const geo = geoip.lookup(g.ip);
+    const sess = g.sessions.sort((a, b) => b.start - a.start);
+    const active = sess.reduce((n, s) => n + (s.active || 0), 0);
+    const open = sess.reduce((n, s) => n + (s.open || 0), 0);
+    const busy = sess.reduce((n, s) => n + (s.busy || 0), 0);
+    const apps = new Map();
+    for (const s of sess) for (const a of s.apps || []) addCount(apps, a);
+    const client = sess.find(s => s.client)?.client || null;
+    const human = g.visits > 0 || sess.length > 0;
+    return {
+      ip: g.ip, kind: human ? 'human' : g.blocked ? 'blocked' : 'bot', geo, network: networkInfo(geo),
+      first: g.first === Infinity ? null : g.first, last: g.last, days: g.days.size,
+      visits: g.visits, counted: g.counted, botHits: g.botHits, blocked: g.blocked,
+      users: [...g.users], browsers: g.browsers.size, langs: [...g.langs], hosts: [...g.hosts],
+      clients: countList(g.clients, 5), referers: countList(g.referers, 5), botReasons: countList(g.botReasons, 5),
+      hours: [...g.hours].sort((a, b) => a[0] - b[0]).map(([hour, count]) => ({ hour, count })),
+      apps: countList(apps, 12), active, open, busy, sessionCount: sess.length,
+      acts: sess.reduce((n, s) => n + (s.acts || 0), 0),
+      ua: g.ua || g.lastBotUa || null, uaDetail: uaDetail(g.ua || ''), device: g.device || null, client,
+      sessions: sess.slice(0, 15).map(sessionView),
+    };
+  }).sort((a, b) => (b.kind === 'human') - (a.kind === 'human') || b.last - a.last);
+}
+
 function visitStats(daysParam) {
   const requestedDays = Number(daysParam?.trim() || 7);
   const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(30, Math.trunc(requestedDays))) : 7;
@@ -1285,7 +1552,13 @@ function visitStats(daysParam) {
   const humanIps = new Set();
   const referers = new Map();
   const bots = new Map();
+  const countries = new Map();
+  const networks = new Map();
+  const cities = new Map();
   const entries = readVisitLog();
+  // 기간 시작 = 첫 날 KST 00:00
+  const fromTs = Date.parse(daily[0].day + 'T00:00:00Z') - KST_OFFSET;
+  const todayTs = Date.parse(today.day + 'T00:00:00Z') - KST_OFFSET;
 
   for (const entry of entries) {
     const day = byDay.get(entry.day);
@@ -1299,8 +1572,12 @@ function visitStats(daysParam) {
     } else {
       day.human++;
       if (entry.device === 'desktop' || entry.device === 'mobile') devices[entry.device]++;
-      const referer = entry.referer || '직접 접속';
+      const referer = selfReferer(entry.referer) ? '직접 접속' : entry.referer;
       referers.set(referer, (referers.get(referer) || 0) + 1);
+      const geo = entry.geo || geoip.lookup(entry.ip);
+      addCount(countries, geo?.country);
+      addCount(cities, geo?.city && [geo.city, geo.region].filter(Boolean).join(', '));
+      addCount(networks, networkInfo(geo)?.name);
       if (day === today) {
         hourly[entry.hour].human++;
         if (entry.ip) humanIps.add(entry.ip);
@@ -1308,17 +1585,35 @@ function visitStats(daysParam) {
     }
   }
 
+  const sessions = [...visitSessions.values()].filter(s => s.last >= fromTs);
+  const todaySessions = sessions.filter(s => s.last >= todayTs && (s.active || 0) > 0);
+  const avg = list => (list.length ? Math.round(list.reduce((n, s) => n + (s.active || 0), 0) / list.length) : 0);
+  const apps = new Map();
+  for (const s of sessions) for (const a of s.apps || []) addCount(apps, a);
+
   return {
     today: {
       day: today.day, counterToday: v.today, counterTotal: v.total, humanVisits: today.human,
       uniqueHumanIps: humanIps.size, botHits: today.bot, blockedHits: today.blocked,
+      sessions: todaySessions.length, avgActive: avg(todaySessions),
+      maxActive: todaySessions.reduce((n, s) => Math.max(n, s.active || 0), 0),
     },
+    period: { days, sessions: sessions.length, avgActive: avg(sessions.filter(s => s.active > 0)) },
     daily,
     hourly,
     devices,
     topReferers: topVisitCounts(referers, 'name'),
     topBots: topVisitCounts(bots, 'reason'),
-    recent: entries.reverse().sort((a, b) => b.ts - a.ts).slice(0, 80),
+    topCountries: countList(countries, 6),
+    topCities: countList(cities, 6),
+    topNetworks: countList(networks, 6),
+    topApps: countList(apps, 10),
+    visitors: visitorsByIp(entries, sessions, fromTs).slice(0, 150),
+    geoSource: geoip.source,
+    recent: entries.reverse().sort((a, b) => b.ts - a.ts).slice(0, 80).map(e => {
+      const geo = e.geo || geoip.lookup(e.ip);
+      return { ...e, geo, network: networkInfo(geo), referer: selfReferer(e.referer) ? '' : e.referer };
+    }),
   };
 }
 
@@ -1400,6 +1695,7 @@ server.once('close', () => {
 });
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
   process.once(signal, () => {
+    saveVisitSessions(true);
     server.close();
     void closeBrowser().catch(error => console.error('Chromium shutdown failed', error))
       .finally(() => process.exit(code));

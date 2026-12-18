@@ -85,6 +85,10 @@ cd ~/aero && tar czf ~/aero-backup-$(date +%Y%m%d).tar.gz data uploads public/vi
   - 가입 신청 승인·거절
   - 다른 프로필을 관리자로 지정·해제
   - 방명록, 사진 댓글, 픽토챗 메시지 삭제 (글 옆 × 버튼)
+  - 방문자 분석: IP별로 위치·통신사·기기·체류 시간·열어 본 창·세션 목록 (기간: 오늘/7일/30일)
+    - 위치·통신사는 무료 오프라인 DB(DB-IP Lite, `data/geoip/`, 약 135MB)로 찾습니다. 달이 바뀌면 서버가 알아서 새 달 파일을 받습니다.
+      바로 받으려면 `node geoip.js`, 조회 확인은 `node geoip.js 8.8.8.8`.
+    - 체류 시간은 탭별 세션으로 `data/visit-sessions.json`에 30일치 남습니다 (방문 로그는 `data/visit-log.jsonl`).
 - 승인된 프로필이면 누구나 쓸 수 있는 것: IE(서버 인터넷으로 접속), 사진 올리기·편집·삭제(내 사진만), 동영상·음악 추가·삭제
 
 ## 크롤러

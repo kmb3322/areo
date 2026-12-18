@@ -696,6 +696,9 @@
             <div class="admin-sec avx" id="adminVisitsSec">
               <div class="admin-head avx-head">
                 <b>방문자 분석</b><small id="avxSub">KST 기준, 최근 7일</small>
+                <select class="avx-days" id="avxDays" aria-label="기간">
+                  <option value="1">오늘</option><option value="7" selected>7일</option><option value="30">30일</option>
+                </select>
                 <button type="button" class="w7-btn avx-refresh" id="btnRefreshVisits"><span class="avx-refresh-ico" aria-hidden="true"></span>새로고침</button>
               </div>
 
@@ -708,6 +711,7 @@
                   <div class="avx-kpi avx-kpi-human"><span class="avx-kpi-lbl">오늘 사람</span><b class="avx-kpi-val" id="avxHuman">0</b><small class="avx-kpi-sub" id="avxHumanSub">고유 IP 0</small></div>
                   <div class="avx-kpi avx-kpi-bot"><span class="avx-kpi-lbl">봇 차단/제외</span><b class="avx-kpi-val" id="avxBot">0</b><small class="avx-kpi-sub" id="avxBotSub">403 차단 0</small></div>
                   <div class="avx-kpi avx-kpi-counter"><span class="avx-kpi-lbl">TODAY 카운터</span><b class="avx-kpi-val" id="avxCounter">0</b><small class="avx-kpi-sub" id="avxCounterSub">TOTAL 0</small></div>
+                  <div class="avx-kpi avx-kpi-dwell"><span class="avx-kpi-lbl">오늘 평균 체류</span><b class="avx-kpi-val" id="avxDwell">-</b><small class="avx-kpi-sub" id="avxDwellSub">세션 0</small></div>
                   <div class="avx-kpi avx-kpi-device"><span class="avx-kpi-lbl">기기 비율</span><span class="avx-devbar" id="avxDevBar" aria-hidden="true"><i class="d"></i><i class="m"></i></span><small class="avx-kpi-sub" id="avxDevSub">데스크톱 0 / 모바일 0</small></div>
                 </div>
 
@@ -724,6 +728,24 @@
                   <div class="avx-group-head"><span class="avx-group-title">최근 7일 요약</span><small class="avx-group-note" id="avxWeekTotal"></small></div>
                   <div class="avx-week" id="avxWeek"></div>
                   <div class="avx-refs"><span class="avx-refs-lbl">유입 경로</span><span class="avx-chips" id="avxRefs"></span></div>
+                  <div class="avx-refs"><span class="avx-refs-lbl">국가</span><span class="avx-chips" id="avxCountries"></span></div>
+                  <div class="avx-refs"><span class="avx-refs-lbl">지역</span><span class="avx-chips" id="avxCities"></span></div>
+                  <div class="avx-refs"><span class="avx-refs-lbl">통신사</span><span class="avx-chips" id="avxNetworks"></span></div>
+                  <div class="avx-refs"><span class="avx-refs-lbl">열어 본 창</span><span class="avx-chips" id="avxApps"></span></div>
+                </div>
+
+                <div class="avx-group">
+                  <div class="avx-group-head">
+                    <span class="avx-group-title">IP별 방문자 <em id="avxIpCount"></em></span>
+                    <div class="avx-filter" id="avxIpFilter" role="tablist" aria-label="IP 필터">
+                      <button type="button" class="avx-pill on" data-avx-ipf="human" role="tab" aria-selected="true">사람</button>
+                      <button type="button" class="avx-pill" data-avx-ipf="bot" role="tab" aria-selected="false">봇/차단</button>
+                      <button type="button" class="avx-pill" data-avx-ipf="all" role="tab" aria-selected="false">전체</button>
+                    </div>
+                  </div>
+                  <input type="search" class="avx-search" id="avxIpSearch" placeholder="IP · 지역 · 통신사 · 닉네임 검색" aria-label="IP별 방문자 검색">
+                  <ul class="avx-ips" id="avxIps"></ul>
+                  <p class="avx-foot">체류 = 화면에 보인 시간 · 활동 = 그중 1분 안에 클릭·입력이 있던 시간. 위치는 IP 기준 추정(통신사 위치일 수 있음) · <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a></p>
                 </div>
 
                 <div class="avx-group">

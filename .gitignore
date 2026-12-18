@@ -12,3 +12,5 @@ data/backups/
 data/ie-chromium/
 uploads/
 data/admin-bootstrap.json
+data/geoip/
+data/visit-sessions.json
