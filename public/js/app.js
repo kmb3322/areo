@@ -1550,7 +1550,7 @@ $('#avxFilter').addEventListener('click', e => {
 // Small × button shown to admins on posts (guestbook, photo comments; PictoChat has its own).
 function adminDeleteButton(kind, ...ids) {
   if (!isAdminUser()) return '';
-  return `<button type="button" class="admin-del" title="삭제 (관리자)" aria-label="삭제" data-del-kind="${kind}" ${ids.map((id, i) => `data-del-${i}="${esc(id)}"`).join(' ')}>×</button>`;
+  return `<button type="button" class="admin-del" title="삭제 (관리자)" aria-label="삭제" data-del-kind="${kind}" ${ids.map((id, i) => `data-del${i}="${esc(id)}"`).join(' ')}>×</button>`;
 }
 
 async function adminDelete(url, label) {
