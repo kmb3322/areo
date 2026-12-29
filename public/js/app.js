@@ -14,6 +14,13 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mod = (a, n) => ((a % n) + n) % n;
+const basePrefix = (() => {
+  const m = location.pathname.match(/^(\/(?:abs)?proxy\/\d+)/);
+  return m ? m[1] : '';
+})();
+const isHappyNewYearPath = () => /^\/happynewyear\/?$/.test(location.pathname.slice(basePrefix.length));
+const happyNewYearUrl = () => (basePrefix || '') + '/happynewyear';
+const homeUrl = () => (basePrefix || '') + '/';
 const store = {
   get: (k, d) => { try { const v = localStorage.getItem('aero.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem('aero.' + k, JSON.stringify(v)); } catch {} },
@@ -403,10 +410,19 @@ function openWin(id) {
   focusWin(id);
 }
 const closeTimers = new Map();
+let inHappyNewYear = false;
 function closeWin(id) {
   const w = wins[id]; if (!w || (w.hidden && !minimized.has(id))) return;
   sfx.close();
-  if (id === 'wmp') wmp.close();
+  let returnToStart = false;
+  if (id === 'wmp') {
+    wmp.close();
+    if (inHappyNewYear || isHappyNewYearPath()) {
+      inHappyNewYear = false;
+      returnToStart = true;
+      if (isHappyNewYearPath()) history.pushState({}, '', homeUrl());
+    }
+  }
   if (id === 'music') musicCenter.close();
   if (id === 'youtube') youtubeApp.close();
   if (id === 'ie6') ie6.close();
@@ -422,6 +438,7 @@ function closeWin(id) {
   }, 220));
   const i = openStack.indexOf(id); if (i >= 0) openStack.splice(i, 1);
   syncShell();
+  if (returnToStart) setPage(0);
 }
 function taskVector(id, w) {
   const b = $(`.tb-task[data-id="${id}"]`), r = w.getBoundingClientRect();
@@ -737,8 +754,30 @@ const dsiCameraApp = createDsiCamera({
   },
 });
 
+function openHappyNewYear({ pushUrl = true, fromGesture = false } = {}) {
+  inHappyNewYear = true;
+  if (pushUrl && !isHappyNewYearPath()) history.pushState({ happynewyear: true }, '', happyNewYearUrl());
+  welcome.remove();
+  openWin('wmp');
+  wins.wmp.classList.add('maximized');
+  wmp.openFeatured({
+    id: 'happynewyear',
+    title: 'Happy New Year',
+    artist: 'Special Video',
+    src: 'img/happynewyear.mp4',
+    thumb: 'img/happynewyear-thumb.jpg',
+    duration: '2:35',
+  }, { autoplay: true });
+}
+
+window.addEventListener('popstate', () => {
+  if (isHappyNewYearPath()) openHappyNewYear({ pushUrl: false });
+  else if (wins.wmp && !wins.wmp.hidden) closeWin('wmp');
+});
+
 const APPS = {
   photos: () => openFlip(0),
+  happynewyear: () => openHappyNewYear({ pushUrl: true, fromGesture: true }),
   photosFolder: () => openWin('photos'),
   wmp: () => { openWin('wmp'); wmp.open(); },
   ie6: () => { if (!requireLogin('Internet Explorer는 승인된 프로필로 로그인해야 쓸 수 있습니다')) return; openWin('ie6'); ie6.open(); },
@@ -814,6 +853,7 @@ function setMeters(v) {
 /* ============================================================ Media Center strip */
 const AREAS = [
   { id: 'photos', label: 'photos' },
+  { id: 'happynewyear', label: 'happy new year' },
   { id: 'wmp', label: 'media player' },
   { id: 'ie6', label: 'internet explorer' },
   { id: 'pictochat', label: 'pictochat' },
@@ -836,6 +876,7 @@ function tileFace(id) {
   const p = k => photos[k % Math.max(1, photos.length)]?.thumb || photos[k % Math.max(1, photos.length)]?.src || '';
   switch (id) {
     case 'photos': return `<span class="tile-img" style="background-image:url(${p(4)})"></span><span class="tile-flip" style="position:absolute;inset:0"><img src="${p(5)}" alt=""><img src="${p(3)}" alt=""><img src="${p(1)}" alt=""></span>`;
+    case 'happynewyear': return '<span class="tile-hny-bg"></span><span class="tile-hny-frame"><img src="img/happynewyear-thumb.jpg" alt=""></span>';
     case 'wmp': return `<span class="tile-wmp-bg"></span><span class="tile-ico ico-wmp"></span>`;
     case 'ie6': return `<span class="tile-ico ico-ie6"></span>`;
     case 'pictochat': return `<span class="tile-ico ico-pictochat"></span>`;
@@ -2531,3 +2572,4 @@ loadPhotos();
 loadGuestbook();
 booted = true;
 addEventListener('resize', () => { m.rendered = null; });
+if (isHappyNewYearPath()) openHappyNewYear({ pushUrl: false });

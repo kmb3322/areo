@@ -58,6 +58,15 @@ export function createWMP({ root, toast }) {
   const timeEl = root.querySelector('#wmpTime');
   const themeSwatches = [...root.querySelectorAll('#wmpThemeBar .wmp-swatch[data-theme]')];
   const screenEl = root.querySelector('.wmp-screen');
+  let playOverlay = screenEl.querySelector('.wmp-play-overlay');
+  if (!playOverlay) {
+    playOverlay = document.createElement('button');
+    playOverlay.type = 'button';
+    playOverlay.className = 'wmp-play-overlay';
+    playOverlay.setAttribute('aria-label', 'Play Video');
+    playOverlay.hidden = true;
+    screenEl.append(playOverlay);
+  }
   const fullBtn = root.querySelector('#wmpFullBtn');
   const compactBtn = root.querySelector('#wmpCompactBtn');
   const eqBtn = root.querySelector('#wmpEqBtn');
@@ -76,7 +85,6 @@ export function createWMP({ root, toast }) {
   const ytForm = root.querySelector('#wmpYtForm');
   const ytQuery = root.querySelector('#wmpYtQuery');
   const ytResultsEl = root.querySelector('#wmpYtResults');
-  const ytChips = root.querySelector('#wmpYtChips');
 
   const body = root.querySelector('.wmp-body');
   const rail = root.querySelector('#wmpRailHandle');
@@ -90,7 +98,8 @@ export function createWMP({ root, toast }) {
 
   const localFiles = [];
   let sessionSeq = 0, activeItem = null;
-  const allItems = () => localFiles;
+  let featuredItem = null;
+  const allItems = () => featuredItem ? [featuredItem, ...localFiles] : localFiles;
   let mode = 'idle';
   let playMode = 'off', currentRate = 1;
   let searchRequest = 0;
@@ -106,6 +115,7 @@ export function createWMP({ root, toast }) {
       mode === 'youtube' && youtubePlaying;
     playBtn.classList.toggle('playing', playing);
     led?.classList.toggle('on', playing);
+    playOverlay.hidden = !(mode === 'local' && !video.hidden && video.paused);
   }
 
   function syncStageStatus() {
@@ -198,6 +208,7 @@ export function createWMP({ root, toast }) {
     navBtns.forEach(b => b.classList.toggle('on', b.dataset.pane === name));
     panes.forEach(p => { p.hidden = p.dataset.pane !== name; });
     if (paneTitle) paneTitle.textContent = paneNames[name];
+    if (name === 'youtube') ensureChannelVideos();
   }
   navBtns.forEach(b => b.addEventListener('click', () => switchPane(b.dataset.pane)));
 
@@ -329,7 +340,7 @@ export function createWMP({ root, toast }) {
         const active = activeItem === v;
         return `<button type="button" class="wmp-pl-item${active ? ' on' : ''}" data-i="${i}"><span class="wmp-pl-idx">${i + 1}</span><span class="wmp-pl-name">${esc(v.title)}</span><span class="wmp-pl-dur">${esc(v.duration || '')}</span></button>`;
       });
-      if (yt) rows.splice(localFiles.length, 0, youtubeRow);
+      if (yt) rows.push(youtubeRow);
       playlistList.innerHTML = rows.length ? rows.join('') : '<div class="wmp-pl-empty">Drop files or click Open File</div>';
     }
     if (totalTime) {
@@ -356,7 +367,23 @@ export function createWMP({ root, toast }) {
     playLocal(+el.dataset.i);
   });
 
-  function playLocal(idx) {
+  function startLocalPlayback() {
+    ensureAudio();
+    video.play().catch(error => {
+      if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') toast('Playback failed');
+      syncPlayback();
+    });
+  }
+
+  function toggleLocalPlayback() {
+    if (mode !== 'local') return;
+    if (video.paused) startLocalPlayback();
+    else video.pause();
+  }
+  video.addEventListener('click', toggleLocalPlayback);
+  playOverlay.addEventListener('click', toggleLocalPlayback);
+
+  function playLocal(idx, { autoplay = true } = {}) {
     const items = allItems();
     if (!items.length) return;
     const item = items[(idx + items.length) % items.length];
@@ -366,16 +393,22 @@ export function createWMP({ root, toast }) {
     ytFrame.hidden = true;
     video.hidden = !!item.isAudio;
     stageOverlay.hidden = !video.hidden;
+    if (item.featured) {
+      video.poster = item.thumb || '';
+      video.preload = 'auto';
+    } else {
+      video.removeAttribute('poster');
+      video.removeAttribute('preload');
+    }
     video.src = item.src;
     video.playbackRate = currentRate;
-    ensureAudio();
     seek.disabled = false;
     seek.value = 0;
     syncRangeFill(seek);
     timeEl.textContent = '0:00 / 0:00';
-    video.play().catch(error => {
-      if (error.name !== 'AbortError') toast('Playback failed');
-    });
+    if (autoplay) startLocalPlayback();
+    else video.pause();
+    syncPlayback();
     nowTitle.textContent = item.title;
     nowSub.textContent = item.artist || '';
     renderLocalList();
@@ -385,6 +418,8 @@ export function createWMP({ root, toast }) {
   function releaseMedia() {
     activeItem = null;
     video.pause();
+    video.removeAttribute('poster');
+    video.removeAttribute('preload');
     if (video.hasAttribute('src')) {
       video.removeAttribute('src');
       video.load();
@@ -399,6 +434,7 @@ export function createWMP({ root, toast }) {
     ytFrame.hidden = false;
     player.load(id);
     youtubePlaying = false;
+    syncPlayback();
     curYtTitle = title || 'YouTube Video';
     nowTitle.textContent = curYtTitle;
     nowSub.textContent = author || 'YouTube';
@@ -443,7 +479,7 @@ export function createWMP({ root, toast }) {
           <b>${esc(v.title)}</b>
           <small>${esc(v.artist)}</small>
         </div>
-        <button type="button" class="wmp-del" data-del="${esc(v.id)}" title="Remove" aria-label="Remove">×</button>
+        ${v.featured ? '' : `<button type="button" class="wmp-del" data-del="${esc(v.id)}" title="Remove" aria-label="Remove">×</button>`}
       </div>`).join('');
   }
 
@@ -486,7 +522,7 @@ export function createWMP({ root, toast }) {
     }
     if (!added.length) return;
     localFiles.unshift(...added);
-    playLocal(0);
+    playLocal(featuredItem ? 1 : 0);
     toast('Playing local file (temporary)');
   }
 
@@ -523,20 +559,34 @@ export function createWMP({ root, toast }) {
     for (const item of removed) URL.revokeObjectURL(item.src);
   });
 
-  async function doYouTubeSearch(q) {
+  function ensureChannelVideos() {
+    if (!ytResultsEl.firstElementChild && !ytQuery.value.trim()) loadChannelVideos();
+  }
+
+  async function loadChannelVideos() {
+    return loadYouTubeResults('api/youtube/channel', 'Loading videos...', 'Could not load channel videos');
+  }
+
+  function doYouTubeSearch(q) {
     q = String(q || '').trim();
-    if (!q) return;
-    const request = ++searchRequest;
+    ytQuery.value = q;
+    if (!q) return loadChannelVideos();
     const directId = extractYouTubeId(q);
     if (directId) {
+      ++searchRequest;
+      ytResultsEl.querySelector('.wmp-loading')?.remove();
       playYouTube(directId, 'YouTube Video', 'YouTube');
       return;
     }
-    ytQuery.value = q;
-    ytResultsEl.innerHTML = `<div class="wmp-loading">Searching...</div>`;
+    return loadYouTubeResults('api/youtube/search?q=' + encodeURIComponent(q), 'Searching...', 'Search failed');
+  }
+
+  async function loadYouTubeResults(url, loading, error) {
+    const request = ++searchRequest;
+    ytResultsEl.innerHTML = `<div class="wmp-loading">${esc(loading)}</div>`;
     try {
-      const r = await fetch('api/youtube/search?q=' + encodeURIComponent(q));
-      if (!r.ok) throw new Error('YouTube search failed');
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(error);
       const data = await r.json();
       if (request !== searchRequest) return;
       const list = data.items || [];
@@ -548,7 +598,7 @@ export function createWMP({ root, toast }) {
         <button type="button" class="wmp-yt-item" data-id="${esc(v.id)}" data-title="${esc(v.title)}" data-author="${esc(v.author)}">
           <div class="wmp-yt-thumb">
             <img src="${esc(v.thumb)}" alt="" loading="lazy">
-            <span>${esc(v.duration)}</span>
+            ${v.duration ? `<span>${esc(v.duration)}</span>` : ''}
           </div>
           <div class="wmp-yt-meta">
             <b>${esc(v.title)}</b>
@@ -556,7 +606,7 @@ export function createWMP({ root, toast }) {
           </div>
         </button>`).join('');
     } catch {
-      if (request === searchRequest) ytResultsEl.innerHTML = `<div class="wmp-empty">Search failed</div>`;
+      if (request === searchRequest) ytResultsEl.innerHTML = `<div class="wmp-empty">${esc(error)}</div>`;
     }
   }
 
@@ -564,11 +614,6 @@ export function createWMP({ root, toast }) {
     e.preventDefault();
     playClick();
     doYouTubeSearch(ytQuery.value);
-  });
-  ytChips?.addEventListener('click', e => {
-    const b = e.target.closest('button[data-q]'); if (!b) return;
-    playClick();
-    doYouTubeSearch(b.dataset.q);
   });
   ytResultsEl?.addEventListener('click', e => {
     const b = e.target.closest('.wmp-yt-item'); if (!b) return;
@@ -585,8 +630,7 @@ export function createWMP({ root, toast }) {
       return;
     }
     if (mode === 'local') {
-      if (video.paused) video.play().catch(() => {});
-      else video.pause();
+      toggleLocalPlayback();
     } else {
       player.toggle();
     }
@@ -617,6 +661,7 @@ export function createWMP({ root, toast }) {
     video.hidden = video.videoWidth === 0;
     activeItem.isAudio = video.hidden;
     stageOverlay.hidden = !video.hidden;
+    syncPlayback();
     captureDuration();
   });
   function captureDuration() {
@@ -685,11 +730,32 @@ export function createWMP({ root, toast }) {
   syncRangeFill(vol);
   video.volume = vol.value / 100;
   player.setVolume(Number(vol.value));
+  syncPlayback();
   renderLocalList();
 
   return {
-    open() { renderLocalList(); },
+    open() {
+      renderLocalList();
+      ensureChannelVideos();
+    },
+    openFeatured(item, { autoplay = true } = {}) {
+      featuredItem = {
+        id: item.id || 'featured',
+        title: item.title || 'Video',
+        artist: item.artist || '',
+        src: item.src,
+        thumb: item.thumb || '',
+        duration: item.duration || '',
+        isAudio: false,
+        featured: true,
+      };
+      setCompact(false);
+      body?.classList.remove('playlist-collapsed');
+      syncPanels();
+      playLocal(0, { autoplay });
+    },
     close() {
+      featuredItem = null;
       exitFullscreen();
       stopAll();
       setCompact(false);

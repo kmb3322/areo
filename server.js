@@ -435,29 +435,35 @@ function fetchRemote(targetUrl, { depth = 0, signal } = {}) {
   });
 }
 
-async function searchYouTube(q) {
-  const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+function searchYouTube(q) {
+  return fetchYouTubeVideos('https://www.youtube.com/results?search_query=' + encodeURIComponent(q));
+}
+
+async function fetchYouTubeVideos(url, { channel = false } = {}) {
   const r = await fetchRemote(url);
   const html = r.body.toString('utf8');
   const m = html.match(/\bytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
-  if (r.status !== 200 || !m) throw new Error('YouTube did not return search data');
+  if (r.status !== 200 || !m) throw new Error('YouTube did not return video data');
   const data = JSON.parse(m[1]);
+  const limit = channel ? 24 : 16;
+  const text = field => field?.runs?.map(x => x.text).join('') || field?.simpleText || '';
   const results = [];
   const seen = new Set();
   function walk(node) {
-    if (!node || typeof node !== 'object' || results.length >= 16) return;
-    if (node.videoRenderer && node.videoRenderer.videoId) {
-      const v = node.videoRenderer;
-      const title = v.title?.runs?.map(x => x.text).join('') || v.title?.simpleText || '';
-      const author = v.ownerText?.runs?.map(x => x.text).join('') || '';
-      const duration = v.lengthText?.simpleText || 'LIVE';
-      const views = v.shortViewCountText?.simpleText || v.viewCountText?.simpleText || '';
-      const thumbs = v.thumbnail?.thumbnails || [];
-      const thumb = thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`;
-      if (title && /^[\w-]{11}$/.test(v.videoId) && !seen.has(v.videoId)) {
-        seen.add(v.videoId);
-        results.push({ id: v.videoId, title, author, duration, views, thumb });
-      }
+    if (!node || typeof node !== 'object' || results.length >= limit) return;
+    const v = node.videoRenderer || (channel && node.gridVideoRenderer);
+    if (v?.videoId) {
+      const id = v.videoId;
+      const title = text(v.title);
+      if (!title || typeof id !== 'string' || !/^[\w-]{11}$/.test(id) || seen.has(id)) return;
+      const author = text(v.ownerText) || text(v.shortBylineText) || text(v.longBylineText) || (channel ? 'Minbeom Kim' : '');
+      const duration = v.lengthText?.simpleText ||
+        v.thumbnailOverlays?.find(o => o.thumbnailOverlayTimeStatusRenderer?.text?.simpleText)
+          ?.thumbnailOverlayTimeStatusRenderer.text.simpleText || (channel ? '' : 'LIVE');
+      const views = text(v.shortViewCountText) || text(v.viewCountText);
+      const thumb = v.thumbnail?.thumbnails?.at(-1)?.url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+      seen.add(id);
+      results.push({ id, title, author, duration, views, thumb });
       return;
     }
     if (Array.isArray(node)) { for (const x of node) walk(x); }
@@ -465,6 +471,47 @@ async function searchYouTube(q) {
   }
   walk(data);
   return results;
+}
+
+function parseYouTubeFeed(xml) {
+  const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'" };
+  const decode = (s = '') => s.trim().replace(/&(?:amp|lt|gt|quot|#39|apos);/g, entity => entities[entity]);
+  const items = [];
+  const seen = new Set();
+  for (const [, entry] of xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/g)) {
+    const id = entry.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1].trim();
+    const title = decode(entry.match(/<title\b[^>]*>([\s\S]*?)<\/title>/)?.[1]);
+    if (!title || !/^[\w-]{11}$/.test(id || '') || seen.has(id)) continue;
+    const author = decode(entry.match(/<author>\s*<name>([\s\S]*?)<\/name>/)?.[1]) || 'Minbeom Kim';
+    const thumb = decode(entry.match(/<media:thumbnail\b[^>]*\burl=["']([^"']+)["']/)?.[1]) ||
+      `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    seen.add(id);
+    items.push({ id, title, author, duration: '', views: '', thumb });
+    if (items.length >= 24) break;
+  }
+  if (!items.length && !/<feed\b[^>]*>[\s\S]*<\/feed>/.test(xml)) throw new Error('Invalid YouTube feed');
+  return items;
+}
+
+let youtubeChannelCache;
+async function fetchYouTubeChannel(handle = 'minb__m', fallbackChannelId = 'UCBFTkR7TY8Ej12PblerO74w') {
+  const cached = youtubeChannelCache;
+  if (cached?.handle === handle && cached.fallbackChannelId === fallbackChannelId && cached.expires > Date.now()) {
+    return cached.items;
+  }
+  let items = [];
+  try {
+    items = await fetchYouTubeVideos('https://www.youtube.com/@' + handle + '/videos', { channel: true });
+  } catch {
+    // The Atom feed is also available when YouTube omits or changes the page data.
+  }
+  if (!items.length) {
+    const feed = await fetchRemote('https://www.youtube.com/feeds/videos.xml?channel_id=' + fallbackChannelId);
+    if (feed.status !== 200) throw new Error('YouTube feed request failed');
+    items = parseYouTubeFeed(feed.body.toString('utf8'));
+  }
+  youtubeChannelCache = { handle, fallbackChannelId, items, expires: Date.now() + 5 * 60_000 };
+  return items;
 }
 
 function parseSpotifyInput(input) {
@@ -630,7 +677,16 @@ async function api(req, res, p, urlObj) {
     return send(res, 200, { ok: true });
   }
 
-  // YouTube Search -------------------------------------------------------
+  // YouTube Channel and Search -------------------------------------------
+  if (p === '/api/youtube/channel' && req.method === 'GET') {
+    try {
+      const items = await fetchYouTubeChannel();
+      return send(res, 200, { channel: '@minb__m', items });
+    } catch {
+      return send(res, 502, { error: 'YouTube channel load failed', items: [] });
+    }
+  }
+
   if (p === '/api/youtube/search' && req.method === 'GET') {
     const q = clean(urlObj.searchParams.get('q') || '', 100);
     if (!q) return send(res, 400, { error: '검색어 필요' });
@@ -1656,7 +1712,11 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/health') return send(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
     if (p.startsWith('/api/')) return await api(req, res, p, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain');
-    if (p === '/') p = '/index.html';
+    if (p === '/happynewyear/') {
+      res.writeHead(301, { Location: url.pathname.replace(/\/+$/, '') + url.search });
+      return res.end();
+    }
+    if (p === '/' || p === '/happynewyear') p = '/index.html';
     const base = p.startsWith('/uploads/') ? ROOT : PUB;
     const file = path.normalize(path.join(base, p));
     if (!file.startsWith(base + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
