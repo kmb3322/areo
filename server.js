@@ -1025,13 +1025,17 @@ function serveFile(res, file, req) {
     const type = MIME[ext] || 'application/octet-stream';
     const etag = `"${st.size}-${st.mtimeMs}"`;
 
-    // Support HTTP Range for video/audio streaming
+    // Support HTTP Range for video/audio streaming (chunk open-ended video ranges & abort cleanly on seek)
     const range = req.headers.range;
-    if (range && (ext === '.mp4' || ext === '.webm' || ext === '.ogg' || ext === '.mp3')) {
+    const isMedia = ext === '.mp4' || ext === '.webm' || ext === '.ogg' || ext === '.mp3';
+    if (range && isMedia) {
       const m = range.match(/^bytes=(\d*)-(\d*)$/);
       if (m && (m[1] || m[2])) {
         const start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
-        const end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+        const maxChunk = 4 * 1024 * 1024;
+        const end = m[1] && m[2]
+          ? Math.min(Number(m[2]), st.size - 1)
+          : Math.min(start + maxChunk - 1, st.size - 1);
         if (start > end || start >= st.size) {
           res.writeHead(416, { 'Content-Range': `bytes */${st.size}` });
           return res.end();
@@ -1041,9 +1045,14 @@ function serveFile(res, file, req) {
           'Accept-Ranges': 'bytes',
           'Content-Length': end - start + 1,
           'Content-Type': type,
+          ETag: etag,
+          'Cache-Control': 'public, max-age=86400',
         });
         if (req.method === 'HEAD') return res.end();
-        return fs.createReadStream(file, { start, end }).pipe(res);
+        const stream = fs.createReadStream(file, { start, end });
+        res.on('close', () => stream.destroy());
+        stream.on('error', () => { if (!res.writableEnded) res.end(); });
+        return stream.pipe(res);
       }
     }
 
@@ -1097,7 +1106,10 @@ function serveFile(res, file, req) {
       'Cache-Control': cacheControl,
     });
     if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(file).pipe(res);
+    const stream = fs.createReadStream(file);
+    res.on('close', () => stream.destroy());
+    stream.on('error', () => { if (!res.writableEnded) res.end(); });
+    stream.pipe(res);
   });
 }
 

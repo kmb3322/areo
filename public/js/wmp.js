@@ -118,8 +118,13 @@ export function createWMP({ root, toast }) {
     playOverlay.hidden = !(mode === 'local' && !video.hidden && video.paused);
   }
 
+  let buffering = false;
   function syncStageStatus() {
     if (!stageStatus) return;
+    if (buffering && mode === 'local') {
+      stageStatus.textContent = 'Buffering...';
+      return;
+    }
     const parts = [];
     if (eqEnabled && currentPreset !== 'flat') {
       parts.push('EQ: ' + PRESET_LABELS[currentPreset]);
@@ -368,7 +373,7 @@ export function createWMP({ root, toast }) {
   });
 
   function startLocalPlayback() {
-    ensureAudio();
+    if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
     video.play().catch(error => {
       if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') toast('Playback failed');
       syncPlayback();
@@ -448,11 +453,14 @@ export function createWMP({ root, toast }) {
 
   function stopAll() {
     mode = 'idle';
+    buffering = false;
+    seeking = false;
     releaseMedia();
     player.clear();
     ytFrame.hidden = true;
     stageOverlay.hidden = false;
     syncRangeFill(vol);
+    syncStageStatus();
     syncPlayback();
     nowTitle.textContent = 'Media Player';
     nowSub.textContent = '';
@@ -665,35 +673,77 @@ export function createWMP({ root, toast }) {
     captureDuration();
   });
   function captureDuration() {
+    if (mode === 'local' && Number.isFinite(video.duration)) {
+      timeEl.textContent = `${fmtTime(video.currentTime || 0)} / ${fmtTime(video.duration)}`;
+    }
     if (activeItem && !activeItem.duration && Number.isFinite(video.duration)) {
       activeItem.duration = fmtTime(video.duration);
       renderLocalList();
     }
   }
   video.addEventListener('durationchange', captureDuration);
-  video.addEventListener('play', () => {
-    if (audioCtx?.state === 'suspended') ensureAudio();
+  video.addEventListener('waiting', () => {
+    if (mode === 'local') { buffering = true; syncStageStatus(); }
+  });
+  video.addEventListener('playing', () => {
+    buffering = false;
+    syncStageStatus();
     syncPlayback();
   });
-  video.addEventListener('pause', syncPlayback);
+  video.addEventListener('canplay', () => {
+    buffering = false;
+    syncStageStatus();
+  });
+  video.addEventListener('play', () => {
+    if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+    syncPlayback();
+  });
+  video.addEventListener('pause', () => {
+    buffering = false;
+    syncStageStatus();
+    syncPlayback();
+  });
   video.addEventListener('ended', () => {
+    buffering = false;
+    syncStageStatus();
     if (mode !== 'local') return;
     if (playMode === 'repeat-one') {
       video.currentTime = 0;
       video.play().catch(() => {});
     } else playNext(true);
   });
+  let seeking = false;
   video.addEventListener('timeupdate', () => {
-    if (mode !== 'local') return;
-    const d = video.duration || 0, c = video.currentTime || 0;
+    if (mode !== 'local' || seeking) return;
+    const d = Number.isFinite(video.duration) ? video.duration : 0;
+    const c = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     seek.value = d ? Math.round((c / d) * seek.max) : 0;
     syncRangeFill(seek);
     timeEl.textContent = `${fmtTime(c)} / ${fmtTime(d)}`;
   });
+  const startSeek = () => { if (!seek.disabled) seeking = true; };
+  const commitSeek = () => {
+    syncRangeFill(seek);
+    if (mode === 'local' && Number.isFinite(video.duration) && video.duration > 0) {
+      video.currentTime = (Number(seek.value) / Number(seek.max)) * video.duration;
+    }
+    seeking = false;
+  };
+  seek.addEventListener('pointerdown', startSeek);
+  seek.addEventListener('touchstart', startSeek, { passive: true });
   seek.addEventListener('input', () => {
     syncRangeFill(seek);
-    if (mode === 'local' && video.duration) video.currentTime = (seek.value / seek.max) * video.duration;
+    if (mode === 'local' && Number.isFinite(video.duration) && video.duration > 0) {
+      const target = (Number(seek.value) / Number(seek.max)) * video.duration;
+      timeEl.textContent = `${fmtTime(target)} / ${fmtTime(video.duration)}`;
+      if (!seeking) video.currentTime = target;
+    }
   });
+  seek.addEventListener('change', commitSeek);
+  const endSeek = () => { seeking = false; };
+  window.addEventListener('pointerup', endSeek);
+  window.addEventListener('pointercancel', endSeek);
+  window.addEventListener('touchend', endSeek);
   vol.addEventListener('input', () => {
     video.volume = vol.value / 100;
     video.muted = video.volume === 0;

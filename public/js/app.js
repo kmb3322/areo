@@ -766,7 +766,7 @@ function openHappyNewYear({ pushUrl = true, fromGesture = false } = {}) {
     id: 'happynewyear',
     title: 'Happy New Year',
     artist: 'Special Video',
-    src: 'img/happynewyear.mp4',
+    src: 'img/happynewyear-stream.mp4',
     thumb: 'img/happynewyear-thumb.jpg',
     duration: '2:35',
   }, { autoplay: true });
