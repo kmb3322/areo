@@ -241,196 +241,199 @@ export function avatarSVG(seed, { favoriteColor, mii } = {}) {
 </svg>`;
 }
 
-// Nintendo 3DS StreetPass Mii Plaza / Wii Mii Channel bright concentric stone plaza floor
-function mosaicSVG() {
-  const r = rng(142);
-  const palettes = [
-    ['#f8fbff', '#eef5fc', '#ffffff', '#e8f1fa', '#f3f8fe'],
-    ['#fdf6e4', '#f7ecd2', '#fffbf0', '#f1e4c6', '#faf1dc'],
-    ['#8fd0f8', '#7ac4f2', '#a2dafc', '#6fb9eb'],
-  ];
-  const point = (radius, angle) => [128 + Math.cos(angle) * radius, 128 + Math.sin(angle) * radius]
-    .map(n => n.toFixed(2)).join(' ');
-  const ring = (inner, outer, count, colors, offset = 0) => Array.from({ length: count }, (_, i) => {
-    const step = Math.PI * 2 / count, a = step * (i + offset), b = a + step;
-    const path = `M${point(inner, a)}L${point(outer, a)}A${outer} ${outer} 0 0 1 ${point(outer, b)}L${point(inner, b)}A${inner} ${inner} 0 0 0 ${point(inner, a)}Z`;
-    const edge = `M${point(inner + .8, a + .005)}L${point(outer - .8, a + .005)}A${outer - .8} ${outer - .8} 0 0 1 ${point(outer - .8, b - .005)}`;
-    return `<path d="${path}" fill="${colors[Math.floor(r() * colors.length)]}" stroke="#a8c2d8" stroke-opacity=".42" stroke-width=".62"/><path d="${edge}" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width=".55"/>`;
-  }).join('');
-  const stones = Array.from({ length: 8 }, (_, i) => {
-    const inner = 30 + i * 11;
-    return ring(inner, inner + 11, 14 + i * 7, palettes[i % 2], i % 2 * .5);
-  }).join('');
-  const rays = Array.from({ length: 8 }, (_, i) => {
-    const angle = i * Math.PI / 4;
-    const tip = point(i % 2 ? 20 : 26, angle);
-    return `<path d="M128 128L${point(8, angle - .42)}L${tip}Z" fill="#59b0ec"/><path d="M128 128L${point(8, angle + .42)}L${tip}Z" fill="#e6f7ff"/>`;
-  }).join('');
-  return `<svg viewBox="0 0 256 256" preserveAspectRatio="none">
-    <defs><radialGradient id="pzFloorLight" cx=".38" cy=".24" r=".76">
-      <stop stop-color="#ffffff" stop-opacity=".48"/><stop offset=".7" stop-color="#eaf6ff" stop-opacity="0"/><stop offset="1" stop-color="#4e7da8" stop-opacity=".22"/>
-    </radialGradient></defs>
-    <circle cx="128" cy="128" r="128" fill="#dcebf7"/>
-    ${stones}
-    ${ring(118, 125, 68, palettes[2])}
-    <circle cx="128" cy="128" r="29.6" fill="#e8f6ff" stroke="#7cbce8" stroke-width="1.2"/>
-    <circle cx="128" cy="128" r="25" fill="#d4eeff" stroke="#ffffff" stroke-width="1.6"/>
-    ${rays}
-    <circle cx="128" cy="128" r="124.5" fill="url(#pzFloorLight)"/>
-    <circle cx="128" cy="128" r="125.5" fill="none" stroke="#ffffff" stroke-width="2"/>
-  </svg>`;
-}
+export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId, getMeUser, getPictoFeed, ownerName, onPhoto, onClose }) {
+  const $ = id => root.querySelector('#pz' + id);
+  const world = $('World'), clips = $('Clips'), line = $('Line'), card = $('Card');
+  const whistleBtn = $('Whistle'), scatterBtn = $('Scatter');
+  const bgmBtn = $('BgmBtn'), track = $('BgmTrack');
+  let avs = [], speakers = [], raf, last, talkTimer, clockTimer, selected;
+  let isOpen = false, linedUp = false, bgmTrack = 'warawara';
+  try {
+    if (localStorage.getItem('aero.plazaTrack') === 'plaza') bgmTrack = 'plaza';
+  } catch {}
+  function syncAudio() {
+    const on = sfx.bgmOn;
+    track.textContent = sfx.bgmLabel(bgmTrack);
+    clockEl.title = track.textContent + ' · 광장 음악 바꾸기';
+    bgmBtn.classList.toggle('on', on);
+    bgmBtn.setAttribute('aria-pressed', String(on));
+    bgmBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M2 9h4l6-5v16l-6-5H2z"/>
+      <path d="${on ? 'M15 8q4 4 0 8M18 5q7 7 0 14' : 'M16 9l6 6m0-6-6 6'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> BGM`;
+  }
+  track.style.cursor = 'pointer';
+  track.tabIndex = 0;
+  track.setAttribute('role', 'button');
+  track.title = '광장 음악 바꾸기';
+  // Compact layouts hide the title, so the clock also switches tracks there.
+  const clockEl = $('Clock');
+  for (const control of [track, clockEl]) {
+    control.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); control.click(); }
+    });
+  }
+  clockEl.addEventListener('click', () => { if (!track.offsetWidth) track.click(); });
+  track.addEventListener('click', () => {
+    bgmTrack = bgmTrack === 'plaza' ? 'warawara' : 'plaza';
+    try { localStorage.setItem('aero.plazaTrack', bgmTrack); } catch {}
+    if (isOpen && root.querySelector('#miiMaker').hidden) sfx.bgm(bgmTrack);
+    syncAudio();
+  });
+  bgmBtn.addEventListener('click', () => { sfx.pcTick(); sfx.toggleBgm(); syncAudio(); });
+  const clock = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  function tick() { $('Clock').textContent = clock.format(new Date()); }
+  function syncMe() {
+    const user = getMeUser?.(), seed = user?.id || 'guest';
+    $('MeName').textContent = user?.name || '와글와글 광장';
+    const avatar = $('MeAvatar');
+    avatar.innerHTML = avatarSVG(seed, { mii: user?.mii });
+    avatar.firstElementChild.setAttribute('viewBox', '0 0 64 66');
+    hydrateMiiSVG(avatar, resolveMiiConfig(seed, user?.mii));
+  }
+  $('MeBtn').addEventListener('click', () => $('EditMii').click());
 
-export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId, ownerName, onPhoto, onClose }) {
-  const world = root.querySelector('#pzWorld'), clips = root.querySelector('#pzClips'), line = root.querySelector('#pzLine');
-  const card = root.querySelector('#pzCard');
-  const floorEl = root.querySelector('.pz-floor'), fountainEl = root.querySelector('.pz-fountain');
-  const countEl = root.querySelector('#pzCount');
-  const whistleBtn = root.querySelector('#pzWhistle');
-  const scatterBtn = root.querySelector('#pzScatter');
-  let avs = [], raf = 0, last = 0, isOpen = false, talkTimer = 0, selected = null;
-  let linedUp = false;
-  let floor, fountain;
-  floorEl.innerHTML = '';
+  // Reuse the profile editor's inline artwork, including its Korean labels.
+  const moods = new Map();
+  for (const pill of document.querySelectorAll('.mpill[data-val]')) {
+    const svg = pill.querySelector('svg')?.cloneNode(true);
+    if (!svg) continue;
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-label', pill.title);
+    moods.set(pill.dataset.val, svg.outerHTML);
+  }
 
+  let width, height, top, bottom, maxScale;
+  const depth = y => maxScale * (.61 + .39 * clamp((y-top)/(bottom-top || 1), 0, 1));
   function measure() {
-    const r = root.getBoundingClientRect();
-    const w = r.width || innerWidth;
-    const h = r.height || innerHeight;
-    floor = {
-      cx: w * 0.5,
-      cy: h * 0.68,
-      rx: Math.min(w * 0.41, 560),
-      ry: Math.min(h * 0.17, 155),
-      top: h * 0.50,
-      bottom: h * 0.87,
-    };
-    fountain = { x: -9999, y: -9999, rx: 1, ry: 1 };
-  }
-
-  function clearsFountain() {
-    return true;
-  }
-
-  function randomSpot(r, from) {
-    for (let k = 0; k < 40; k++) {
-      const a = r() * Math.PI * 2, d = Math.sqrt(r());
-      const spot = { x: floor.cx + Math.cos(a) * d * floor.rx, y: floor.cy + Math.sin(a) * d * floor.ry };
-      if (clearsFountain(from || spot, spot)) return spot;
+    width = root.clientWidth;
+    height = root.clientHeight;
+    const short = height <= 520;
+    if (!track.offsetWidth) {
+      clockEl.tabIndex = 0;
+      clockEl.setAttribute('role', 'button');
+      clockEl.style.cursor = 'pointer';
+    } else {
+      clockEl.removeAttribute('tabindex');
+      clockEl.removeAttribute('role');
+      clockEl.style.cursor = '';
     }
-    return from || { x: floor.cx, y: floor.cy + floor.ry * .9 };
-  }
-  const depth = y => {
-    const perspective = clamp(.55 + .75 * (y - floor.top) / (floor.bottom - floor.top || 1), .5, 1.35);
-    return perspective * clamp(innerHeight / 500, .7, 1);
-  };
-
-  function syncHud() {
-    if (countEl) countEl.textContent = `${avs.length}명`;
-    if (whistleBtn) whistleBtn.classList.toggle('on', linedUp);
-    if (scatterBtn) scatterBtn.classList.toggle('on', !linedUp);
-  }
-
-  // Wii Mii Channel / 3DS Mii Plaza signature "Whistle" — lines all Miis into neat front rows!
-  function whistle() {
-    if (!avs.length) return;
-    linedUp = true;
-    sfx.pcChime();
-    const cols = Math.min(6, Math.max(3, Math.ceil(avs.length / 2)));
+    const rowsY = short ? [13, 26, 15, 28] : [9, 28, 11.5, 30.5];
+    const tiles = Array.from(clips.children);
+    tiles.forEach((tile, i) => tile.style.setProperty('--y', rowsY[i%4] + 'vh'));
+    bottom = root.querySelector('.pz-hud').offsetTop - 26;
+    const cubeBottom = Math.max(0, ...tiles.slice(0, 4).map(tile => tile.offsetTop + tile.offsetHeight));
+    top = Math.min(bottom - height*.18, Math.max(height*.48, cubeBottom + Math.min(65, height*.09)));
+    const cols = Math.max(1, Math.min(avs.length, Math.ceil(Math.sqrt(avs.length * width / Math.max(100, bottom-top) * 1.3))));
     const rows = Math.ceil(avs.length / cols);
-    avs.forEach((a, idx) => {
-      const row = Math.floor(idx / cols);
-      const col = idx % cols;
-      const rowCount = Math.min(cols, avs.length - row * cols);
-      const nx = rowCount > 1 ? (col / (rowCount - 1) - 0.5) * 1.45 : 0;
-      const ny = 0.25 + (row / Math.max(1, rows - 1 || 1)) * 0.62;
-      a.tx = floor.cx + nx * floor.rx * 0.85;
-      a.ty = floor.cy + ny * floor.ry * 0.88;
-      a.wait = 9999;
-      a.el.classList.remove('hop', 'wave');
-      setTimeout(() => {
-        if (!isOpen) return;
-        a.el.classList.add('hop', 'wave');
-        setTimeout(() => a.el.classList.remove('hop', 'wave'), 1200);
-      }, 180 + idx * 35);
+    const dx = (width-24)/cols, dy = (bottom-top)/Math.max(1, rows-1);
+    maxScale = Math.min(1.23, height/530, dx/60, rows > 1 ? dy/54 : 1.23);
+    // Separate walking ranges keep neighbors apart even while changing formation.
+    avs.forEach((a, i) => {
+      const row = Math.floor(i / cols), col = i % cols;
+      const count = Math.min(cols, avs.length-row*cols);
+      a.cx = width/2 + (col-(count-1)/2)*dx;
+      a.cy = rows === 1 ? (top+bottom)/2 : top + row*dy;
+      a.rx = (dx-52*maxScale)/2;
+      a.ry = rows === 1 ? dy/2 : (dy-47*maxScale)/2;
+      move(a);
+      a.x = a.tx; a.y = a.ty;
     });
-    syncHud();
   }
+  function move(a) {
+    a.tx = a.cx + (linedUp ? 0 : (a.r()*2-1)*a.rx);
+    a.ty = a.cy + (linedUp ? 0 : clamp((a.r()*2-1)*a.ry, top-a.cy, bottom-a.cy));
+    a.wait = 1.5 + a.r()*4;
+  }
+  function formation(lineUp) {
+    linedUp = lineUp;
+    whistleBtn.classList.toggle('on', linedUp);
+    scatterBtn.classList.toggle('on', !linedUp);
+    for (const a of avs) move(a);
+  }
+  whistleBtn.addEventListener('click', () => { sfx.pcChime(); formation(true); });
+  scatterBtn.addEventListener('click', () => { sfx.pcClick(); formation(false); });
 
-  function scatter() {
-    linedUp = false;
-    sfx.pcClick();
-    avs.forEach(a => {
-      a.wait = a.r() * 1.4;
-      const s = randomSpot(a.r, a);
-      a.tx = s.x; a.ty = s.y;
-    });
-    syncHud();
+  function measureBubble(a) {
+    const style = getComputedStyle(a.bubble);
+    a.w = parseFloat(style.width) || a.bubble.offsetWidth;
+    a.h = a.bubble.offsetHeight;
+    a.base = -a.bubble.offsetTop - a.h;
   }
+  const bubbleSizes = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      const a = avs.find(item => item.bubble === target);
+      if (a) measureBubble(a);
+    }
+  });
 
   function build() {
-    const photos = getPhotos(), friends = getFriends();
-    const profiles = typeof getProfiles === 'function' ? getProfiles() : [];
-    const meId = typeof getMeId === 'function' ? getMeId() : '';
-    clips.innerHTML = photos.map((p, i) => `<button type="button" class="pz-pol" data-i="${i}" aria-label="${esc(p.title || '사진 열기')}" style="--r0:${(-2 - (i * 7) % 4)}deg;--r1:${(2 + (i * 5) % 3)}deg;animation-delay:${-(i * 0.7) % 3.6}s"><img src="${esc(p.thumb || p.src)}" alt="" loading="lazy"><span>${esc(p.title || '')}</span></button>`).join('');
+    bubbleSizes.disconnect();
+    const photos = getPhotos(), friends = getFriends(), profiles = getProfiles?.() || [];
+    clips.innerHTML = photos.map((p, i) => {
+      const near = i % 2;
+      return `<button type="button" class="pz-pol" data-i="${i}" aria-label="${esc(p.title || '사진 열기')}"
+        style="--depth:${near};--scale:${near ? 1 : .8};animation-delay:${-i*.73 % 4}s">
+        <img src="${esc(p.thumb || p.src)}" alt="" loading="lazy"><span>${esc(p.title || '')}</span></button>`;
+    }).join('');
 
-    // Build Mii crowd from registered profiles (each with their real profile name & saved Mii)
-    let people = [];
-    if (profiles.length) {
-      const latestByName = new Map();
-      for (const f of friends) {
-        if (f.name && !latestByName.has(f.name)) latestByName.set(f.name, f);
-      }
-      people = profiles.map(prof => {
-        const recent = latestByName.get(prof.name);
-        return {
-          id: prof.id,
-          name: prof.name,
-          me: !!meId && prof.id === meId,
-          mii: prof.mii || null,
-          text: recent?.text || prof.bio || '',
-          mood: recent?.mood || prof.mood || '',
-          date: recent?.date || '',
-          color: recent?.color || '',
-          photoId: recent?.photoId || '',
-        };
-      });
-    } else {
-      people = [{ name: ownerName() || '나', text: '', me: true },
-        ...friends.map(f => ({ name: f.name, text: f.text, mood: f.mood, date: f.date, color: f.color, photoId: f.photoId }))];
+    const latest = new Map(), media = new Map();
+    for (const f of friends) if (f.name && !latest.has(f.name)) latest.set(f.name, f);
+    for (const post of getPictoFeed?.() || []) {
+      if (!post.name || !(post.drawing || post.photo)) continue;
+      if (!media.has(post.name) || Date.parse(post.date) >= Date.parse(media.get(post.name).date)) media.set(post.name, post);
     }
-    const list = people.slice(0, 24);
-    world.innerHTML = '';
-    linedUp = false;
-    avs = list.map((p, i) => {
-      const r = rng(hash(p.name + i));
-      const photo = (p.photoId && photos.find(x => x.id === p.photoId))
-        || (photos.length ? photos[(hash(p.name) + i) % photos.length] : null);
+    const people = profiles.slice();
+    const names = new Set(people.map(p => p.name));
+    for (const name of media.keys()) if (!names.has(name)) people.push({ name });
+    if (!profiles.length) {
+      for (const name of latest.keys()) if (!media.has(name)) people.push({ name });
+      if (!people.length) people.push({ name: ownerName() || '나' });
+    }
+    const meId = getMeId?.();
+    people.sort((a,b) => Number(b.id === meId && !!meId) - Number(a.id === meId && !!meId)
+      || Number(media.has(b.name)) - Number(media.has(a.name)));
+    world.replaceChildren();
+    card.hidden = true;
+    selected = null;
+    avs = people.slice(0, 24).map((p, i) => {
+      const recent = latest.get(p.name), post = media.get(p.name) || recent;
+      const seed = p.id || p.name, me = !!meId && p.id === meId;
+      const r = rng(hash(seed + i));
+      const text = post?.text || (media.has(p.name) ? '' : p.bio || '');
+      const mood = moods.get(recent?.mood || p.mood) || moods.values().next().value || '';
+      const photo = !media.has(p.name) && (photos.find(x => x.id === post?.photoId) || photos[hash(seed) % photos.length]);
+      const images = (post?.drawing ? `<img class="av-bdraw" src="${esc(post.drawing)}" alt="손그림">` : '')
+        + (post?.photo ? `<img class="av-bphoto" src="${esc(post.photo)}" alt="사진">` : '');
       const el = document.createElement('div');
-      el.className = 'av' + (p.me ? ' me' : '');
-      const shirtHex = p.mii && Number.isInteger(p.mii.shirt) ? SHIRT[p.mii.shirt % SHIRT.length] : p.color;
-      const tagStyle = shirtHex && !p.me ? ` style="background:${esc(shirtHex)};border-color:rgba(255,255,255,.85)"` : '';
-      const avatarSeed = p.id || (p.name + (p.me ? '*' : ''));
+      el.className = 'av' + (me ? ' me' : '');
       el.innerHTML = `<div class="av-shadow"></div>
         <div class="av-bubble">
-          <span class="av-bname">${esc(p.name)}</span>
-          <div class="av-bbody">${photo ? `<img src="${esc(photo.thumb || photo.src)}" alt="">` : ''}${p.text ? `<p>${esc(p.mood ? p.mood + ' ' : '')}${esc(p.text)}</p>` : `<p>${esc(p.mood || '광장 산책 중!')}</p>`}</div>
+          <span class="av-bname"><span class="av-bmood">${mood}</span> ${esc(p.name)}</span>
+          <div class="av-bbody">${images || (photo ? `<img src="${esc(photo.thumb || photo.src)}" alt="">` : '')}
+            ${text || !images ? `<p>${esc(text || '광장 산책 중!')}</p>` : ''}</div>
         </div>
-        <button type="button" class="av-body" aria-label="${esc(p.name)}">${avatarSVG(avatarSeed, { favoriteColor: p.color, mii: p.mii })}</button>
-        <span class="av-tag"${tagStyle}>${esc(p.name)}</span>`;
-      hydrateMiiSVG(el, resolveMiiConfig(avatarSeed, p.mii));
+        <button type="button" class="av-body" aria-label="${esc(p.name)}">${avatarSVG(seed, { favoriteColor: recent?.color, mii: p.mii })}</button>
+        <span class="av-tag">${esc(p.name)}</span>`;
       world.appendChild(el);
-      const angle = (i + .35 + r() * .28) / list.length * Math.PI * 2;
-      const radius = .65 + r() * .16;
-      const spot = { x: floor.cx + Math.cos(angle) * floor.rx * radius, y: floor.cy + Math.sin(angle) * floor.ry * radius };
-      const s = clearsFountain(spot, spot) ? spot : randomSpot(r);
-      const a = { el, p, photo, r, x: s.x, y: s.y, tx: s.x, ty: s.y, wait: r() * 3, speed: 42 + r() * 32, left: r() < .5, walking: false };
-      el.classList.toggle('left', a.left);
-      el.querySelector('.av-body').addEventListener('click', () => select(a));
-      el.querySelector('.av-bubble').addEventListener('click', () => select(a));
+      hydrateMiiSVG(el, resolveMiiConfig(seed, p.mii));
+      const bubble = el.querySelector('.av-bubble');
+      // Anchor the tail independently of entrance animation and inherited scaling.
+      bubble.style.transform = 'translateX(calc(-50% + var(--bx, 0px)))';
+      bubble.style.left = '0';
+      bubble.style.transitionProperty = 'opacity';
+      bubbleSizes.observe(bubble);
+      const a = { el, bubble, p, photo, post, text, mood, r, speed: 16+r()*22 };
+      el.querySelector('.av-body').onclick = bubble.onclick = () => select(a);
       return a;
     });
-    syncHud();
+    $('Count').textContent = `${avs.length}명`;
+    linedUp = false;
+    measure();
+    formation(false);
+    rotateTalk();
+    render(0);
   }
 
   function select(a) {
@@ -439,42 +442,78 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
     setTimeout(() => a.el.classList.remove('hop', 'wave'), 1500);
     if (!linedUp) { a.wait = 2.5; a.tx = a.x; a.ty = a.y; }
     selected = a;
-    const img = root.querySelector('#pzImg');
-    root.querySelector('#pzPhoto').hidden = !a.photo;
-    if (a.photo) img.src = a.photo.src;
-    root.querySelector('#pzName').textContent = a.p.name;
-    root.querySelector('#pzDate').textContent = a.p.date ? new Date(a.p.date).toLocaleDateString('ko-KR') : (a.photo?.title || '');
-    root.querySelector('#pzText').textContent = [a.p.mood, a.p.text].filter(Boolean).join(' ');
-    card.hidden = false; card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+    $('Photo').hidden = !a.photo;
+    if (a.photo) $('Img').src = a.photo.src;
+    $('Name').textContent = a.p.name;
+    $('Date').textContent = a.post?.date ? new Date(a.post.date).toLocaleDateString('ko-KR') : a.photo?.title || '';
+    $('CardMood').innerHTML = a.mood;
+    $('Text').textContent = a.text;
+    const src = a.post?.drawing || a.post?.photo;
+    $('CardDraw').hidden = !src;
+    const img = $('CardDrawImg');
+    img.className = a.post?.drawing ? 'av-bdraw' : 'av-bphoto';
+    img.alt = a.post?.drawing ? '손그림' : '사진';
+    $('CardDraw').querySelector('.extra-photo')?.remove();
+    if (a.post?.drawing && a.post.photo) {
+      const extra = new Image();
+      extra.className = 'av-bphoto extra-photo';
+      extra.alt = '사진';
+      extra.src = a.post.photo;
+      $('CardDraw').append(extra);
+    }
+    if (src) img.src = src;
+    else img.removeAttribute('src');
+    card.hidden = false;
   }
 
   function rotateTalk() {
-    if (!avs.length) return;
-    avs.forEach(a => a.el.classList.remove('talk'));
-    const pool = avs.filter(a => a.photo || a.p.text).sort(() => Math.random() - .5);
-    pool.slice(0, Math.max(2, Math.round(avs.length / 3))).forEach(a => a.el.classList.add('talk'));
+    speakers = avs.slice();
+    for (let i = speakers.length-1; i > 0; i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [speakers[i], speakers[j]] = [speakers[j], speakers[i]];
+    }
+    speakers.sort((a,b) => Number(!!(b.post?.drawing || b.post?.photo)) - Number(!!(a.post?.drawing || a.post?.photo)));
+    speakers.forEach(measureBubble);
   }
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+    const dt = Math.min(.05, (now-last)/1000); last = now;
+    render(dt);
+  }
+
+  function render(dt) {
+    const boxes = [];
     for (const a of avs) {
-      const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
-      if (d < 2) {
-        if (a.walking) { a.walking = false; a.el.classList.remove('walk'); a.wait = linedUp ? 9999 : (1.5 + a.r() * 5); }
-        if (!linedUp) {
-          a.wait -= dt;
-          if (a.wait <= 0) { const s = randomSpot(a.r, a); a.tx = s.x; a.ty = s.y; }
-        }
+      const dx = a.tx-a.x, dy = a.ty-a.y, d = Math.hypot(dx,dy);
+      if (d < 1) {
+        a.el.classList.remove('walk');
+        if (!linedUp && (a.wait -= dt) <= 0) move(a);
       } else {
-        if (!a.walking) { a.walking = true; a.el.classList.add('walk'); }
-        const sp = (linedUp ? 130 : a.speed) * depth(a.y) * dt;
-        a.x += dx / d * Math.min(sp, d); a.y += dy / d * Math.min(sp, d);
-        const left = dx < 0; if (left !== a.left) { a.left = left; a.el.classList.toggle('left', left); }
+        a.el.classList.add('walk');
+        const step = Math.min(1, (linedUp ? 130 : a.speed)*depth(a.y)*dt/d);
+        a.x += dx*step; a.y += dy*step;
+        a.el.classList.toggle('left', dx < 0);
       }
       const sc = depth(a.y);
-      a.el.style.transform = `translate3d(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px,0) scale(${sc.toFixed(3)})`;
-      a.el.style.zIndex = Math.round(a.y);
+      a.headY = a.y-74*sc;
+      a.el.style.transform = `translate3d(${a.x}px,${a.y}px,0) scale(${sc})`;
+    }
+    for (const a of speakers) {
+      const sc = depth(a.y);
+      // Work in viewport pixels and convert the offset back to local Mii units.
+      const w = a.w*sc, h = a.h*sc;
+      const x = clamp(a.x-w/2, 12, width-12-w), y = a.y-a.base*sc-h;
+      const show = boxes.length < Math.max(2, Math.ceil(avs.length/3)) && y >= 12 && w <= width-24 &&
+        !boxes.some(b => x < b.right+12 && x+w+12 > b.x && y < b.bottom+26 && y+h+26 > b.y) &&
+        !avs.some(b => b !== a && b.x > x-8 && b.x < x+w+8 && b.headY > y-12 && b.headY < y+h+8);
+      if (show) {
+        boxes.push({ x, y, right: x+w, bottom: y+h });
+        a.bubble.style.setProperty('--bx', `${(x+w/2-a.x)/sc}px`);
+      }
+      a.el.style.zIndex = Math.round(a.y) + (show ? 10000 : 0);
+      a.el.classList.toggle('talk', show);
+      a.bubble.style.visibility = show ? 'visible' : 'hidden';
     }
   }
 
@@ -485,21 +524,6 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
   addEventListener('pointerup', () => { setTimeout(() => { ld = null; }, 0); });
   addEventListener('pointercancel', () => { ld = null; });
   line.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { line.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-  const bgmBtn = root.querySelector('#pzBgmBtn');
-  function syncBgmBtn() {
-    if (!bgmBtn) return;
-    const on = sfx.bgmOn;
-    bgmBtn.classList.toggle('on', on);
-    bgmBtn.textContent = on ? '🔊 BGM' : '🔇 BGM';
-  }
-  if (bgmBtn) {
-    syncBgmBtn();
-    bgmBtn.addEventListener('click', () => {
-      sfx.pcTick();
-      sfx.toggleBgm();
-      syncBgmBtn();
-    });
-  }
   clips.addEventListener('click', e => {
     if (ld?.moved) return;
     const b = e.target.closest('.pz-pol');
@@ -510,48 +534,55 @@ export function createPlaza({ root, getPhotos, getFriends, getProfiles, getMeId,
     const photos = getPhotos(); onPhoto(Math.max(0, photos.findIndex(p => p.id === selected.photo.id)), photos);
   });
   root.querySelector('#pzCardClose').addEventListener('click', () => { sfx.pcClose(); card.hidden = true; });
-  root.querySelector('#pzClose').addEventListener('click', () => { sfx.pcClose(); close(); });
-  if (whistleBtn) whistleBtn.addEventListener('click', whistle);
-  if (scatterBtn) scatterBtn.addEventListener('click', scatter);
-  root.addEventListener('pointerdown', e => { if (!card.hidden && !e.target.closest('.pz-card, .av-body, .av-bubble')) card.hidden = true; });
+  for (const btn of [$('Close'), $('BackBtn')]) {
+    btn.addEventListener('click', () => { sfx.pcClose(); close(); });
+  }
+  root.addEventListener('pointerdown', e => {
+    if (!card.hidden && !e.target.closest('.pz-card, .av-body, .av-bubble')) card.hidden = true;
+  });
   addEventListener('resize', () => {
-    if (!isOpen) return;
-    const old = floor; measure();
-    for (const a of avs) {
-      const nx = v => floor.cx + (v - old.cx) / old.rx * floor.rx, ny = v => floor.cy + (v - old.cy) / old.ry * floor.ry;
-      a.x = nx(a.x); a.y = ny(a.y); a.tx = nx(a.tx); a.ty = ny(a.ty);
-      if (!linedUp && !clearsFountain(a, a)) {
-        const spot = randomSpot(a.r);
-        a.x = spot.x; a.y = spot.y;
-      }
-      if (!linedUp && !clearsFountain(a, { x: a.tx, y: a.ty })) {
-        a.tx = a.x; a.ty = a.y;
-      }
-    }
+    if (isOpen) { measure(); rotateTalk(); render(0); }
   });
 
   function open() {
     if (isOpen) return;
-    isOpen = true; root.hidden = false; root.classList.remove('out'); card.hidden = true;
+    isOpen = true;
+    root.hidden = false;
+    root.classList.remove('out');
     sfx.pcChime();
-    sfx.bgm('plaza');
-    syncBgmBtn();
-    measure(); build(); rotateTalk();
-    last = performance.now(); raf = requestAnimationFrame(frame);
+    sfx.bgm(bgmTrack);
+    syncAudio();
+    syncMe();
+    tick();
+    build();
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
     talkTimer = setInterval(rotateTalk, 5200);
+    clockTimer = setInterval(tick, 1000);
   }
   function close() {
     if (!isOpen) return;
-    isOpen = false; root.classList.add('out');
+    isOpen = false;
+    root.classList.add('out');
     sfx.bgm(null);
     selected = null;
-    cancelAnimationFrame(raf); clearInterval(talkTimer);
-    setTimeout(() => { if (!isOpen) { root.hidden = true; world.innerHTML = ''; avs = []; } }, 300);
+    cancelAnimationFrame(raf);
+    clearInterval(talkTimer);
+    clearInterval(clockTimer);
+    bubbleSizes.disconnect();
+    setTimeout(() => {
+      if (isOpen) return;
+      root.hidden = true;
+      world.replaceChildren();
+      avs = [];
+      speakers = [];
+    }, 300);
     onClose?.();
   }
   return {
-    open, close,
-    refresh() { if (isOpen) { measure(); build(); rotateTalk(); } },
+    open, close, syncMe,
+    refresh() { if (isOpen) build(); },
+    get bgmTrack() { return bgmTrack; },
     get isOpen() { return isOpen; },
     get cardOpen() { return !card.hidden; },
     closeCard() { card.hidden = true; },

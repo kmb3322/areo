@@ -231,6 +231,7 @@ const cleanMultiline = (s, n) => cutChars(String(s ?? '').replace(/[\u0000-\u000
 
 const PICTOCHAT_FILE = 'pictochat.json';
 const MAX_DRAWING = 150000;
+const MAX_PICTO_PHOTO = 56000;
 // Nintendo DS firmware favorite colors. Keep the palette and hash in sync with pictochat.js.
 const DS_COLORS = [
   '#63849c', '#bd4a00', '#ff0018', '#ff8cff', '#ff9400', '#f7e700', '#adff00', '#00ff00',
@@ -353,7 +354,7 @@ function publicRoomInfo(room, msgs, withPreview) {
   if (withPreview && !room.secret && last) {
     info.lastName = last.name;
     info.lastFromId = last.fromId;
-    info.lastText = last.text || (last.drawing ? '[그림]' : '');
+    info.lastText = last.text || (last.drawing ? '[그림]' : last.photo ? '[사진]' : '');
   }
   return info;
 }
@@ -737,7 +738,7 @@ async function api(req, res, p, urlObj) {
           roomName: room.name,
           secret: !!room.secret,
           date: last.date,
-          ...(room.secret ? {} : { name: last.name, text: last.text || '', hasDrawing: !!last.drawing }),
+          ...(room.secret ? {} : { name: last.name, text: last.text || '', hasDrawing: !!last.drawing, hasPhoto: !!last.photo }),
         },
       });
     }
@@ -819,7 +820,7 @@ async function api(req, res, p, urlObj) {
     if (req.method === 'POST') {
       let body;
       try {
-        body = JSON.parse((await readBody(req, 160 * 1024)).toString('utf8'));
+        body = JSON.parse((await readBody(req, 220 * 1024)).toString('utf8'));
       } catch (error) {
         return error.code === 413
           ? send(res, 413, { error: '전송 용량 초과' })
@@ -830,7 +831,13 @@ async function api(req, res, p, urlObj) {
       if (typeof drawing !== 'string') return send(res, 400, { error: '잘못된 그림' });
       if (drawing.length > MAX_DRAWING) return send(res, 413, { error: '그림 용량 초과' });
       if (drawing && !isPictoDrawing(drawing)) return send(res, 400, { error: 'PNG 그림 필요' });
-      if (!text && !drawing) return send(res, 400, { error: '메시지 또는 그림 필요' });
+      const photo = body?.photo === undefined ? '' : body.photo;
+      if (typeof photo !== 'string') return send(res, 400, { error: '잘못된 사진' });
+      if (photo.length > MAX_PICTO_PHOTO) return send(res, 413, { error: '사진 용량 초과' });
+      if (photo && !/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(photo)) {
+        return send(res, 400, { error: 'WebP 또는 JPEG 사진 필요' });
+      }
+      if (!text && !drawing && !photo) return send(res, 400, { error: '메시지, 그림 또는 사진 필요' });
       let author;
       if (me) {
         const colorIndex = Number.isInteger(me.colorIndex) ? ((me.colorIndex % 16) + 16) % 16 : 0;
@@ -843,7 +850,7 @@ async function api(req, res, p, urlObj) {
         const color = pictoColor(name);
         author = { fromId: guestId ? 'g_' + guestId : '', name, colorIndex: DS_COLORS.indexOf(color), color };
       }
-      const message = { id: crypto.randomUUID(), room: room.id, ...author, text, drawing, date: new Date().toISOString() };
+      const message = { id: crypto.randomUUID(), room: room.id, ...author, text, drawing, photo, date: new Date().toISOString() };
       const fresh = readPictoChat();
       if (!fresh.rooms[room.id]) return send(res, 404, { error: '방을 찾을 수 없습니다' });
       const prev = Array.isArray(fresh.messages[room.id]) ? fresh.messages[room.id] : [];
@@ -857,10 +864,11 @@ async function api(req, res, p, urlObj) {
     return send(res, 405, { error: 'method not allowed' });
   }
 
-  // Public-room text for the 추억 광장 feed (no drawings, no secret rooms).
+  // Only public messages belong in Plaza. Never expose room tokens or guest IDs.
   if (p === '/api/pictochat-feed' && req.method === 'GET') {
     const msgs = readPictoChat().messages.public || [];
-    return send(res, 200, msgs.slice(-40).map(m => ({ name: m.name, color: m.color, text: m.text || (m.drawing ? '그림' : ''), date: m.date })));
+    return send(res, 200, msgs.slice(-24).map(({ name, color, text, date, drawing, photo }) =>
+      ({ name, color, text, date, drawing: drawing || undefined, photo: photo || undefined })));
   }
 
   // Guestbook ------------------------------------------------------------

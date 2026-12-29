@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#f4f7fa"/><stop offset="1" stop-color="#d5dde6"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b4bec9"/><stop offset="1" stop-color="#76828f"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b555c"/><stop offset=".18" stop-color="#30393f"/><stop offset="1" stop-color="#171d21"/></linearGradient>
+    <linearGradient id="prism" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f5f7"/><stop offset=".5" stop-color="#b3bcc4"/><stop offset="1" stop-color="#77828b"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbfcfd"/><stop offset=".45" stop-color="#aab4bd"/><stop offset=".6" stop-color="#7d8892"/><stop offset="1" stop-color="#dfe5ea"/></linearGradient>
+    <radialGradient id="glass" cx=".42" cy=".36" r=".68"><stop offset="0" stop-color="#5a6fd0"/><stop offset=".45" stop-color="#27318a"/><stop offset="1" stop-color="#0b0e33"/></radialGradient>
+    <radialGradient id="pink" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#ff9fd2"/><stop offset=".45" stop-color="#f0239a"/><stop offset="1" stop-color="#b80a6c"/></radialGradient>
+    <clipPath id="face"><rect x="5" y="4" width="54" height="54" rx="9.5"/></clipPath>
+    <clipPath id="iris"><circle cx="32" cy="36" r="8"/></clipPath>
+  </defs>
+  <!-- tile -->
+  <rect x="3" y="4.5" width="58" height="58" rx="12" fill="#1c2833" fill-opacity=".28"/>
+  <rect x="3" y="2" width="58" height="58" rx="11.5" fill="url(#rim)"/>
+  <rect x="4" y="3" width="56" height="56" rx="10.5" fill="#fff"/>
+  <rect x="5" y="4" width="54" height="54" rx="9.5" fill="url(#tile)"/>
+  <!-- the HOME Menu tile's pastel diamonds -->
+  <g clip-path="url(#face)" fill-opacity=".38">
+    <path fill="#f3b9a4" d="M12 5.5 17.5 11 12 16.5 6.5 11z"/>
+    <path fill="#f0a9b4" d="M25.3 5.5 30.8 11 25.3 16.5 19.8 11z"/>
+    <path fill="#cdbfe6" d="M38.7 5.5 44.2 11 38.7 16.5 33.2 11zM12 44.5 17.5 50 12 55.5 6.5 50zM38.7 44.5 44.2 50 38.7 55.5 33.2 50z"/>
+    <path fill="#bccbee" d="M52 5.5 57.5 11 52 16.5 46.5 11z"/>
+    <path fill="#dbe59a" d="M25.3 44.5 30.8 50 25.3 55.5 19.8 50z"/>
+    <path fill="#e6d3a8" d="M52 44.5 57.5 50 52 55.5 46.5 50z"/>
+  </g>
+  <!-- camera -->
+  <path fill="#0e1a22" fill-opacity=".22" d="M14 20h36a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4z"/>
+  <path fill="#59646d" d="M22.3 19.5 25.2 12.900A3.2 3.2 0 0 1 28.1 11h7.800a3.2 3.2 0 0 1 2.9 1.900l2.9 6.600z"/>
+  <path fill="url(#prism)" d="M23.8 19.5 26.2 13.500A2.2 2.2 0 0 1 28.2 12h7.600a2.2 2.2 0 0 1 2 1.500l2.4 6z"/>
+  <rect x="10" y="18" width="44" height="32" rx="4.5" fill="#12181c"/>
+  <rect x="11" y="19" width="42" height="30" rx="3.6" fill="url(#body)"/>
+  <path fill="none" stroke="#8b979f" stroke-opacity=".7" stroke-linecap="round" d="M14.5 19.600h35"/>
+  <!-- lens -->
+  <circle cx="32" cy="36" r="13" fill="#0c1013"/>
+  <circle cx="32" cy="36" r="12.2" fill="url(#metal)"/>
+  <circle cx="32" cy="36" r="10" fill="#20272c"/>
+  <circle cx="32" cy="36" r="8.9" fill="none" stroke="#7f8b95" stroke-width=".8"/>
+  <circle cx="32" cy="36" r="8" fill="url(#glass)"/>
+  <g clip-path="url(#iris)">
+    <path fill="#8feaff" fill-opacity=".9" d="M22 37.5 35.5 24h3.600L22 41.100z"/>
+    <path fill="#fff" d="M22 34.5 32.5 24h2.600L22 37.100z"/>
+    <circle cx="35.6" cy="40" r="1.5" fill="#7fdcff" fill-opacity=".85"/>
+  </g>
+  <!-- shutter / flash indicator -->
+  <circle cx="47.5" cy="24.5" r="3.5" fill="#0c1013"/>
+  <circle cx="47.5" cy="24.5" r="2.7" fill="url(#pink)"/>
+</svg>

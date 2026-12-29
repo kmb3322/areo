@@ -1,4 +1,5 @@
 import { sfx } from './sfx.js';
+import { createDsiCamera, compressSquareImage } from './dsi-camera.js';
 import { DOTS, drawDot, dotSize } from './pictochat-presets.js';
 
 // Nintendo DS firmware favorite colors. Keep the palette and hash in sync with server/auth.
@@ -111,6 +112,17 @@ function renderMessage(message) {
     drawing.decoding = 'async';
     bubble.append(drawing);
   }
+  if (/^data:image\/(webp|jpeg);base64,/.test(message.photo)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pc-photo-wrap pc-photo';
+    const img = new Image();
+    img.className = 'pc-photo-img';
+    img.alt = '사진 크게 보기';
+    img.src = message.photo;
+    button.append(img);
+    bubble.append(button);
+  }
   return bubble;
 }
 
@@ -168,6 +180,79 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
   const UNDO_LIMIT = 30;
   let undoStack = [];
 
+  let pendingPhoto = null, photoRevision = 0, processing = false;
+  const lightbox = $('pcPhotoLightbox');
+  function hidePhoto() {
+    lightbox.hidden = true;
+    $('pcLightboxImg').removeAttribute('src');
+  }
+  feed.addEventListener('click', e => {
+    const img = e.target.closest('.pc-photo-wrap')?.querySelector('img');
+    if (!img) return;
+    $('pcLightboxImg').src = img.src;
+    lightbox.hidden = false;
+    $('pcLightboxClose').focus();
+  });
+  lightbox.addEventListener('click', hidePhoto);
+  window.addEventListener('keydown', e => {
+    if (!lightbox.hidden && e.key === 'Escape') { e.preventDefault(); hidePhoto(); }
+  }, true);
+
+  function attach(photo) {
+    photoRevision++;
+    processing = false;
+    pendingPhoto = photo;
+    $('pcPhotoPreviewBar').hidden = !photo;
+    if (photo) {
+      $('pcPhotoThumb').src = photo.dataUrl;
+      $('pcPhotoMeta').textContent = '256 × 256 · ' + (photo.bytes / 1024).toFixed(2) + ' KB';
+    } else {
+      $('pcPhotoThumb').removeAttribute('src');
+      $('pcPhotoMeta').textContent = '';
+    }
+    syncComposer();
+  }
+  const dsiCamera = createDsiCamera({
+    mode: 'pictochat',
+    root: root.querySelector('#dsiCameraModal') || document.getElementById('dsiCameraModal'), toast,
+    onOpen() {
+      roomView.hidden = lobby.hidden = true;
+      if (winTitle) winTitle.textContent = '닌텐도 DSi 카메라';
+    },
+    onClose() {
+      roomView.hidden = !currentRoom;
+      lobby.hidden = !!currentRoom;
+      syncRoomHeader();
+    },
+    onAttach: attach,
+    onSendNow(photo) { attach(photo); sendMessage(); },
+  });
+  function resetPhotos() {
+    hidePhoto();
+    attach(null);
+  }
+  $('pcPhotoBtn').onclick = () => $('pcPhotoInput').click();
+  $('pcPhotoInput').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file || !currentRoom) return;
+    const revision = ++photoRevision;
+    processing = true;
+    syncComposer();
+    try {
+      const photo = await compressSquareImage(file);
+      if (revision === photoRevision) attach(photo);
+    } catch {
+      if (revision !== photoRevision) return;
+      processing = false;
+      syncComposer();
+      toast('사진을 열 수 없습니다');
+    }
+  };
+  $('pcCameraBtn').onclick = () => dsiCamera.open();
+  $('pcPhotoEditBtn').onclick = () => pendingPhoto && dsiCamera.openWithImage(pendingPhoto.dataUrl);
+  $('pcPhotoClearBtn').onclick = () => attach(null);
+
   nickInput.value = localStorage.getItem(NICK_KEY) || '';
 
   // Identity: any nickname typed here (kept in this browser). Logged-in profiles fall back to
@@ -192,6 +277,7 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
   }
 
   function syncRoomHeader() {
+    if (dsiCamera.isOpen) return;
     if (peerDot) peerDot.classList.toggle('locked', !!currentRoom?.secret);
     if (peerNameEl) peerNameEl.textContent = currentRoom?.name || '';
     if (winTitle) winTitle.textContent = currentRoom?.name ? `PictoChat - ${currentRoom.name}` : 'PictoChat';
@@ -212,7 +298,10 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
 
   function syncComposer() {
     copy.disabled = sending || !hasDrawing(messages.at(-1));
-    send.disabled = sending || !currentRoom;
+    send.disabled = sending || processing || !currentRoom;
+    for (const id of ['pcCameraBtn', 'pcPhotoBtn', 'pcPhotoEditBtn', 'pcPhotoClearBtn']) {
+      $(id).disabled = send.disabled;
+    }
     if (undoBtn) undoBtn.disabled = sending || !currentRoom || undoStack.length === 0;
     clear.disabled = sending;
     text.readOnly = sending || !currentRoom;
@@ -284,7 +373,7 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
       const data = await response.json();
       if (feedRequest !== controller || currentRoom?.id !== room.id) return;
       if (data?.room) {
-        currentRoom = { ...currentRoom, ...data.room };
+        Object.assign(currentRoom, data.room);
         syncRoomHeader();
       }
       renderFeed(Array.isArray(data?.messages) ? data.messages : [], bottom);
@@ -528,6 +617,8 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
   }
 
   function showLobby() {
+    dsiCamera.close();
+    resetPhotos();
     stopPolling();
     currentRoom = null;
     messages = [];
@@ -896,7 +987,7 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
   });
 
   async function sendMessage() {
-    if (sending || !currentRoom?.id) return;
+    if (sending || processing || !currentRoom?.id) return;
     const me = identity();
     if (!me.name) {
       toast('목록 화면에서 닉네임을 먼저 정하세요');
@@ -910,7 +1001,8 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
       drawing = canvas.toDataURL('image/png');
       break;
     }
-    if (!content && !drawing) return;
+    const photo = pendingPhoto?.dataUrl || '';
+    if (!content && !drawing && !photo) return;
     if (drawing.length > 150000) return toast('그림 용량 초과');
 
     sending = true;
@@ -921,15 +1013,18 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
       const response = await fetch(`api/pictochat/rooms/${encodeURIComponent(room.id)}/messages`, {
         method: 'POST',
         headers: roomHeaders(room, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ text: content, drawing, name: me.name, clientId: pictoGuestId() }),
+        body: JSON.stringify({ text: content, drawing, photo, name: me.name, clientId: pictoGuestId() }),
       });
       if (!response.ok) {
         const error = await response.json().catch(() => null);
         return toast(error?.error || '전송 실패');
       }
       const data = await response.json().catch(() => null);
-      clearCanvas({ resetHistory: true });
-      text.value = '';
+      if (currentRoom === room) {
+        clearCanvas({ resetHistory: true });
+        text.value = '';
+        attach(null);
+      }
       sfx.pcChime();
       onMessageSent?.({ roomId: room.id, roomName: room.name, secret: !!room.secret, message: data?.message || null });
       if (currentRoom?.id === room.id) refresh({ force: true, bottom: true });
@@ -961,6 +1056,8 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
       showLobby();
     },
     close() {
+      dsiCamera.close();
+      resetPhotos();
       stopPolling();
       roomsRequest?.abort();
       roomsRequest = null;
@@ -975,6 +1072,7 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
     async openRoomById(roomId) {
       if (!roomId) return showLobby();
       if (currentRoom?.id === roomId) {
+        dsiCamera.close();
         lobby.hidden = true;
         roomView.hidden = false;
         closePin();

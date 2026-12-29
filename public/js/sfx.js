@@ -92,15 +92,35 @@ window.addEventListener('pointerdown', warmAll, { once: true, passive: true });
 window.addEventListener('keydown', warmAll, { once: true, passive: true });
 
 const BGM_TRACKS = {
-  plaza:    { url: 'sfx/wiiu-plaza-bgm.mp3',    vol: 0.28 },
-  miimaker: { url: 'sfx/wiiu-miimaker-bgm.mp3', vol: 0.28 },
+  plaza:    { url: 'sfx/wiiu-miiplaza-bgm.mp3', vol: 0.44, label: 'Mii 광장' },
+  warawara: { url: 'sfx/wiiu-warawara-bgm.mp3', vol: 0.46, label: '와글와글 광장' },
+  miimaker: { url: 'sfx/wiiu-miimaker-bgm.mp3', vol: 0.42, label: 'Mii 스튜디오' },
 };
 let bgmAudio = null;
 let bgmKey = null;
 let bgmMuted = false;
 try { const v = localStorage.getItem('aero.bgmMuted'); if (v != null) bgmMuted = JSON.parse(v); } catch {}
 
+function removeUnlock() {
+  window.removeEventListener('pointerdown', unlock, true);
+  window.removeEventListener('keydown', unlock, true);
+}
+function unlock() {
+  removeUnlock();
+  if (bgmKey && enabled && !bgmMuted) playBgm();
+}
+function playBgm() {
+  const key = bgmKey;
+  bgmAudio.play().then(removeUnlock, error => {
+    if (key !== bgmKey || !enabled || bgmMuted || error.name === 'AbortError') return;
+    for (const type of ['pointerdown', 'keydown']) {
+      window.addEventListener(type, unlock, { once: true, capture: true });
+    }
+  });
+}
+
 function setBgm(key) {
+  removeUnlock();
   if (!key) {
     bgmKey = null;
     if (bgmAudio) { bgmAudio.pause(); bgmAudio.currentTime = 0; }
@@ -119,7 +139,7 @@ function setBgm(key) {
   if (bgmAudio.src !== fullSrc) bgmAudio.src = fullSrc;
   bgmAudio.volume = (enabled && !bgmMuted) ? spec.vol : 0;
   if (enabled && !bgmMuted) {
-    bgmAudio.play().catch(() => {});
+    playBgm();
   } else {
     bgmAudio.pause();
   }
@@ -133,13 +153,51 @@ function toggleBgmMute() {
     if (bgmMuted || !enabled) bgmAudio.pause();
     else {
       bgmAudio.volume = spec ? spec.vol : 0.28;
-      bgmAudio.play().catch(() => {});
+      playBgm();
     }
   }
   return !bgmMuted;
 }
 
+// Each transient combines a pitched attack with an optional short burst of noise.
+function transient(delay, duration, start, end, level, noise = false) {
+  if (!enabled) return;
+  const c = ensureCtx();
+  if (!c) return;
+  const t = c.currentTime + delay;
+  const envelope = c.createGain();
+  envelope.gain.setValueAtTime(0, t);
+  envelope.gain.linearRampToValueAtTime(level, t + .002);
+  envelope.gain.exponentialRampToValueAtTime(.0001, t + duration);
+  envelope.connect(c.destination);
+  const osc = c.createOscillator();
+  osc.type = noise ? 'triangle' : 'sine';
+  osc.frequency.setValueAtTime(start, t);
+  osc.frequency.exponentialRampToValueAtTime(end, t + duration);
+  osc.connect(envelope);
+  osc.start(t);
+  osc.stop(t + duration);
+  if (noise) {
+    const src = c.createBufferSource();
+    src.buffer = c.createBuffer(1, Math.ceil(c.sampleRate * duration), c.sampleRate);
+    const samples = src.buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    src.connect(envelope);
+    src.start(t);
+  }
+}
+
 export const sfx = {
+  bgmLabel(key) { return BGM_TRACKS[key]?.label; },
+  dsiShutter() {
+    transient(0, .066, 1650, 240, .32, true);
+    transient(.085, .112, 840, 95, .38, true);
+  },
+  dsiLens() {
+    transient(0, .09, 920, 1190, .17);
+    transient(.046, .17, 1610, 1650, .13);
+  },
+  dsiStamp() { transient(0, .14, 940, 125, .32); },
   get enabled() { return enabled; },
   get bgmOn() { return enabled && !bgmMuted; },
   setEnabled(v) {

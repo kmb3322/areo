@@ -7,6 +7,7 @@ import { createYouTubeApp } from './youtube-app.js';
 import { createWMP } from './wmp.js';
 import { createIE6 } from './ie6.js';
 import { createPictoChat } from './pictochat.js';
+import { createDsiCamera } from './dsi-camera.js';
 import { sfx } from './sfx.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -90,31 +91,174 @@ const currentWall = () => WALLS.find(w => w.id === store.get('wall', WALLS[0].id
 let bubblesOn = store.get('bubbles', true);
 (() => {
   const cv = $('#bubbles'), ctx = cv.getContext('2d');
-  let W = 0, H = 0, list = [], mouse = { x: -999, y: -999 };
-  const resize = () => { const d = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
-  const spawn = init => ({ x: Math.random() * W, y: init ? Math.random() * H : H + 40, r: 5 + Math.random() ** 2 * 30, vy: 12 + Math.random() * 22, ph: Math.random() * 6.28, vx: 0 });
-  resize(); addEventListener('resize', resize);
-  list = Array.from({ length: Math.round(clamp(W / 60, 8, 24)) }, () => spawn(true));
-  addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
-  let last = 0;
-  (function draw(t) {
-    requestAnimationFrame(draw);
-    const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
-    ctx.clearRect(0, 0, W, H);
-    if (!bubblesOn || document.hidden || document.body.classList.contains('covered')) return;
-    for (const b of list) {
-      b.ph += dt; b.y -= b.vy * dt;
-      const dx = b.x - mouse.x, dy = b.y - mouse.y, dist = Math.hypot(dx, dy);
-      if (dist < 120) { b.vx += (dx / (dist || 1)) * 240 * dt; b.y += (dy / (dist || 1)) * 30 * dt; }
-      b.vx *= Math.exp(-dt * 1.5); b.x += (Math.sin(b.ph * 0.9) * 10 + b.vx) * dt;
-      if (b.y < -60) Object.assign(b, spawn(false));
-      const g = ctx.createRadialGradient(b.x - b.r * .35, b.y - b.r * .4, b.r * .05, b.x, b.y, b.r);
-      g.addColorStop(0, 'rgba(255,255,255,.78)'); g.addColorStop(.25, 'rgba(255,255,255,.12)');
-      g.addColorStop(.78, 'rgba(155,235,255,.14)'); g.addColorStop(.96, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(b.x - b.r * .38, b.y - b.r * .45, b.r * .22, b.r * .12, -0.6, 0, 6.283); ctx.fill();
+  const tau = 2 * Math.PI, random = Math.random;
+  const tiers = [[6, 14, .43], [15, 28, .76], [30, 48, .96]];
+  const mouse = { x: -999, y: -999 }, drops = [];
+  let W, H, list, last = 0, cleared = false;
+
+  // Bake the film and the fixed light source separately. Only the film turns.
+  function texture(paint) {
+    const layer = document.createElement('canvas');
+    layer.width = layer.height = 256;
+    const c = layer.getContext('2d');
+    c.translate(128, 128);
+    paint(c);
+    return layer;
+  }
+  const film = texture(c => {
+    const pixels = c.createImageData(256, 256);
+    const colors = [[110,245,255], [90,225,255], [235,130,255], [195,255,175]];
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const x = (i / 4 % 256 - 127.5) / 112, y = ((i >> 10) - 127.5) / 112;
+      const r = Math.hypot(x, y);
+      if (r < .68 || r > 1.14) continue;
+      const a = Math.atan2(y, x);
+      const incidence = Math.sqrt(Math.max(0, 1 - r * r));
+      const phase = 2 * a + .8 * Math.sin(3 * a) + incidence * (11 + 2 * Math.sin(a));
+      const hue = mod(phase * 4 / tau, 4), k = Math.floor(hue);
+      for (let j = 0; j < 3; j++) {
+        const v = colors[k][j];
+        pixels.data[i+j] = v + (colors[(k+1)%4][j] - v) * (hue-k);
+      }
+      const fresnel = ((r - .68) / .32) ** 2;
+      pixels.data[i+3] = 255 * (r > 1 ? .16 * Math.exp((1-r)*32)
+        : fresnel * (.47 + .19 * Math.cos(phase * 2) + .12 * Math.sin(3*a)));
     }
-  })(0);
+    c.putImageData(pixels, 0, 0);
+  });
+  const light = texture(c => {
+    function crescent(angle, color, alpha, width) {
+      c.save();
+      c.rotate(angle);
+      const g = c.createLinearGradient(-72, 0, 72, 0);
+      for (const [f, intensity] of [[0,0],[.3,.55],[.49,1],[.7,.35],[1,0]]) {
+        g.addColorStop(f, `rgba(${color},${alpha * intensity})`);
+      }
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(0, 0, 104, -Math.PI/2 - .76, -Math.PI/2 + .76);
+      c.bezierCurveTo(36, -114 + width, -36, -114 + width, -72, -75);
+      c.fill();
+      c.restore();
+    }
+    crescent(-.72, '222,251,255', .32, 23);
+    crescent(-.72, '255,255,255', .98, 9);
+    crescent(2.39, '80,240,255', .38, 25);
+    crescent(2.39, '182,255,255', .76, 11);
+    c.translate(-51, -81);
+    const glow = c.createRadialGradient(0, 0, 0, 0, 0, 16);
+    glow.addColorStop(0, '#fff');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = glow;
+    c.fillRect(-16, -16, 32, 32);
+    c.fillStyle = '#fff';
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? 3 : 12;
+      c.lineTo(Math.cos(i*tau/8)*r, Math.sin(i*tau/8)*r);
+    }
+    c.fill();
+  });
+
+  // Pre-filter smaller copies so a subpixel highlight doesn't flicker as it moves.
+  function mipmaps(layer) {
+    const levels = [layer];
+    for (let size = 128; size >= 16; size /= 2) {
+      const copy = document.createElement('canvas');
+      copy.width = copy.height = size;
+      copy.getContext('2d').drawImage(levels[0], 0, 0, size, size);
+      levels.unshift(copy);
+    }
+    return levels;
+  }
+  const films = mipmaps(film), lights = mipmaps(light);
+  function spawn(tier, initial) {
+    const [min, max, opacity] = tiers[tier], r = min + random() * (max - min);
+    return { tier, r, opacity, x: random()*W, y: initial ? random()*H : H + r*1.2,
+      phase: random()*tau, age: 0, rise: 9 + tier*6 + random()*9, vx: 0, vy: 0 };
+  }
+  function resize() {
+    const d = Math.min(2, devicePixelRatio || 1);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (W && H) for (const b of list) { b.x *= w/W; b.y *= h/H; }
+    W = w; H = h;
+    cv.width = W*d; cv.height = H*d;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    const n = Math.round(clamp(W/60, 8, 24));
+    if (list?.length !== n) list = Array.from({ length: n }, (_, i) =>
+      spawn(i >= n - Math.round(n/11) ? 2 : i < n*.52 ? 0 : 1, true));
+  }
+  resize();
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
+  const forgetPointer = () => { mouse.x = mouse.y = -999; };
+  document.addEventListener('pointerleave', forgetPointer);
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') forgetPointer(); });
+  const paused = () => !bubblesOn || document.hidden || document.body.classList.contains('covered');
+  addEventListener('pointerdown', e => {
+    if (paused() || e.button || !e.target.matches('#shell,#pages,.page,.desk-scroll,#deskIcons,#mcHome,#wallpaper,#bubbles')) return;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const b = list[i];
+      if (Math.hypot(e.clientX-b.x, e.clientY-b.y) > b.r+3) continue;
+      for (let j = 0; j < 6; j++) {
+        const a = (j+random()*.5)*tau/6, dx = Math.cos(a), dy = Math.sin(a);
+        drops.push({ x: b.x+dx*b.r, y: b.y+dy*b.r, vx: dx*45, vy: dy*45, life: 1 });
+      }
+      list[i] = spawn(b.tier, false);
+      break;
+    }
+  });
+
+  function draw(t) {
+    requestAnimationFrame(draw);
+    const dt = Math.min(.05, (t-last)/1000); last = t;
+    if (paused()) {
+      if (!cleared) ctx.clearRect(0, 0, W, H);
+      cleared = true;
+      return;
+    }
+    cleared = false;
+    ctx.clearRect(0, 0, W, H);
+    for (const b of list) {
+      b.age += dt;
+      const p = b.phase + b.age, r = b.r;
+      const dx = b.x-mouse.x, dy = b.y-mouse.y, dist = Math.hypot(dx, dy);
+      const push = 340 * Math.max(0, 1-dist/(115+r)) ** 2 * dt / Math.max(1, dist);
+      const drag = Math.exp(-2.4*dt);
+      b.vx = (b.vx + dx*push)*drag;
+      b.vy = (b.vy + dy*push)*drag;
+      b.x += (b.vx + 9*Math.sin(p*.71) + 4*Math.sin(1.37*p+b.phase))*dt;
+      b.y += (b.vy-b.rise)*dt;
+      if (b.y < -1.2*r || b.x < -1.2*r || b.x > W+1.2*r) {
+        Object.assign(b, spawn(b.tier, false));
+        continue;
+      }
+      const wobble = .025*Math.sin(p*1.6), size = r*128/112;
+      const level = clamp(Math.ceil(Math.log2(size * cv.width / W / 8)), 0, 4);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.scale(1+wobble, 1-wobble);
+      ctx.globalAlpha = b.opacity;
+      ctx.save();
+      ctx.rotate(b.phase + .19*b.age + .18*Math.sin(.6*p));
+      ctx.drawImage(films[level], -size, -size, size*2, size*2);
+      ctx.restore();
+      ctx.lineWidth = .8;
+      ctx.strokeStyle = 'rgba(224,255,255,.48)';
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, tau); ctx.stroke();
+      ctx.drawImage(lights[level], -size, -size, size*2, size*2);
+      ctx.restore();
+    }
+    for (let i = drops.length-1; i >= 0; i--) {
+      const d = drops[i];
+      d.life -= dt*2;
+      if (d.life <= 0) { drops.splice(i, 1); continue; }
+      d.x += d.vx*dt; d.y += d.vy*dt; d.vy += 115*dt;
+      ctx.fillStyle = `rgba(210,255,255,${d.life})`;
+      ctx.beginPath(); ctx.arc(d.x, d.y, 1.8*d.life, 0, tau); ctx.fill();
+    }
+  }
+  requestAnimationFrame(draw);
   const t = $('#bubbleToggle'); t.checked = bubblesOn;
   t.addEventListener('change', () => { sfx.tick(); bubblesOn = t.checked; store.set('bubbles', bubblesOn); });
 })();
@@ -221,6 +365,7 @@ const WIN_META = {
   wmp: { label: 'Media Player', ico: 'ico-wmp', hue: '255,150,45' },
   ie6: { label: 'Internet Explorer', ico: 'ico-ie6', hue: '75,185,255' },
   pictochat: { label: 'PictoChat', ico: 'ico-pictochat', hue: '120,160,210' },
+  camera: { label: '카메라', ico: 'ico-dsicam', hue: '0,155,155' },
   photos: { label: '사진 폴더', ico: 'ico-album', hue: '90,170,255' },
   guest: { label: '방명록', ico: 'ico-guest', hue: '230,150,80' },
   profile: { label: '프로필', ico: 'ico-hompy', hue: '90,190,255' },
@@ -268,6 +413,7 @@ function closeWin(id) {
   if (id === 'pictochat') pictoChat.close();
   minimized.delete(id);
   w.classList.add('closing');
+  if (id === 'camera') dsiCameraApp.close();
   clearTimeout(closeTimers.get(id));
   closeTimers.set(id, setTimeout(() => {
     w.hidden = true;
@@ -290,6 +436,7 @@ function minimizeWin(id) {
   if (id === 'pictochat') pictoChat.close();
   taskVector(id, w);
   minimized.add(id); w.classList.remove('opening', 'restoring'); w.classList.add('minimizing');
+  if (id === 'camera') dsiCameraApp.close();
   setTimeout(() => { if (minimized.has(id)) { w.hidden = true; w.classList.remove('minimizing'); } }, 300);
   syncShell();
 }
@@ -301,6 +448,7 @@ function restoreWin(id) {
   w.classList.remove('restoring'); void w.offsetWidth; w.classList.add('restoring');
   focusWin(id);
   if (id === 'pictochat') openPictoChat();
+  if (id === 'camera') dsiCameraApp.open();
 }
 function syncShell() {
   shell.classList.toggle('in-app', flip.isOpen);
@@ -313,6 +461,7 @@ function syncShell() {
 function back() {
   if (!$('#viewer').hidden) return viewer.close();
   if (flip.isOpen) return flip.isInspecting ? flip.setInspect(false) : flip.close();
+  if (plaza.isOpen && $('#miiMaker')?.hidden === false) return $('#miiCloseBtn').click();
   if (plaza.isOpen) return plaza.cardOpen ? plaza.closeCard() : plaza.close();
   if (page === 1) return setPage(0);
 }
@@ -578,12 +727,23 @@ function stopInboxWatch() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && currentUser) checkPictoInbox(); });
 
 /* ============================================================ apps (shared by start strip + desktop icons) */
+const dsiCameraApp = createDsiCamera({
+  root: $('#dsiCameraStandalone'),
+  mode: 'standalone',
+  toast,
+  onClose() {
+    const w = wins.camera;
+    if (w && !w.hidden && !minimized.has('camera') && !w.classList.contains('closing')) closeWin('camera');
+  },
+});
+
 const APPS = {
   photos: () => openFlip(0),
   photosFolder: () => openWin('photos'),
   wmp: () => { openWin('wmp'); wmp.open(); },
   ie6: () => { if (!requireLogin('Internet Explorer는 승인된 프로필로 로그인해야 쓸 수 있습니다')) return; openWin('ie6'); ie6.open(); },
   pictochat: () => { openWin('pictochat'); openPictoChat(); },
+  camera: () => { openWin('camera'); dsiCameraApp.open(); },
   music: () => { openWin('music'); musicCenter.open(); },
   youtube: () => { openWin('youtube'); youtubeApp.open(); },
   guest: () => { openWin('guest'); loadGuestbook(); },
@@ -606,6 +766,7 @@ const DESK = [
   { id: 'wmp', label: 'Media Player', ico: 'ico-wmp' },
   { id: 'ie6', label: 'Internet Explorer', ico: 'ico-ie6' },
   { id: 'pictochat', label: 'PictoChat', ico: 'ico-pictochat' },
+  { id: 'camera', label: '카메라', ico: 'ico-dsicam' },
   { id: 'music', label: '음악', ico: 'ico-music' },
   { id: 'youtube', label: 'YouTube', ico: 'ico-youtube' },
   { id: 'plaza', label: '광장', ico: 'ico-plaza' },
@@ -656,6 +817,7 @@ const AREAS = [
   { id: 'wmp', label: 'media player' },
   { id: 'ie6', label: 'internet explorer' },
   { id: 'pictochat', label: 'pictochat' },
+  { id: 'camera', label: 'camera' },
   { id: 'music', label: 'music' },
   { id: 'youtube', label: 'YouTube' },
   { id: 'plaza', label: 'memories' },
@@ -677,6 +839,7 @@ function tileFace(id) {
     case 'wmp': return `<span class="tile-wmp-bg"></span><span class="tile-ico ico-wmp"></span>`;
     case 'ie6': return `<span class="tile-ico ico-ie6"></span>`;
     case 'pictochat': return `<span class="tile-ico ico-pictochat"></span>`;
+    case 'camera': return '<span class="tile-ico ico-dsicam"></span>';
     case 'plaza': return `<span class="tile-img" style="background-image:url(${p(10)});filter:saturate(1.2) brightness(1.05)"></span><span class="tile-plaza"><img src="${p(6)}" alt=""><img src="${p(11)}" alt=""><span class="tile-ico ico-plaza"></span></span>`;
     case 'upload': return `<span class="tile-ico ico-up"></span>`;
     case 'guest': return `<span class="tile-ico ico-guest"></span>`;
@@ -2199,8 +2362,7 @@ function renderMiiMaker() {
 }
 
 function syncMiiMaker(user) {
-  if (!user) return;
-  miiDraft = user.mii ? { ...defaultMii(user.id), ...user.mii } : defaultMii(user.id);
+  miiDraft = resolveMiiConfig(user?.id || 'guest', user?.mii);
   miiYaw = 0;
   renderMiiMaker();
 }
@@ -2269,24 +2431,27 @@ function syncMiiMaker(user) {
     sfx.pcClose();
     const modal = $('#miiMaker');
     if (modal) modal.hidden = true;
-    if (plaza?.isOpen) sfx.bgm('plaza');
+    if (plaza?.isOpen) sfx.bgm(plaza.bgmTrack);
   };
   $('#miiCloseBtn')?.addEventListener('click', closeMaker);
   $('#miiCancelBtn')?.addEventListener('click', closeMaker);
 
   $('#pzEditMii')?.addEventListener('click', () => {
-    if (!requireLogin('Mii를 꾸미려면 프로필 로그인을 해주세요')) return;
     sfx.pcClick();
     syncMiiMaker(currentUser);
     const modal = $('#miiMaker');
     if (modal) {
       modal.hidden = !modal.hidden;
-      sfx.bgm(modal.hidden ? 'plaza' : 'miimaker');
+      sfx.bgm(modal.hidden ? plaza.bgmTrack : 'miimaker');
     }
   });
 
   $('#miiSaveBtn')?.addEventListener('click', async () => {
-    if (!currentUser) return;
+    if (!currentUser) {
+      plaza.close();
+      requireLogin('Mii를 저장하려면 프로필 로그인을 해주세요');
+      return;
+    }
     try {
       const r = await fetch('api/auth/me', {
         method: 'PUT',
@@ -2299,7 +2464,8 @@ function syncMiiMaker(user) {
       setCurrentUser(data.user);
       const modal = $('#miiMaker');
       if (modal) modal.hidden = true;
-      if (plaza?.isOpen) sfx.bgm('plaza');
+      if (plaza?.isOpen) sfx.bgm(plaza.bgmTrack);
+      plaza.syncMe();
       await loadPlazaFeed();
       plaza.refresh();
       toast('Mii가 저장되었습니다');
@@ -2311,6 +2477,7 @@ function syncMiiMaker(user) {
 
 /* ============================================================ 추억 광장 */
 let plazaFeed = [];
+let pictoFeed = [];
 let plazaProfiles = [];
 async function loadPlazaFeed() {
   const [comments, pcFeed, gb, profData] = await Promise.all([
@@ -2320,7 +2487,8 @@ async function loadPlazaFeed() {
     fetch('api/profiles/mii').then(r => r.ok ? r.json() : { profiles: [] }).catch(() => ({ profiles: [] })),
   ]);
   plazaProfiles = Array.isArray(profData?.profiles) ? profData.profiles : [];
-  plazaFeed = [comments, pcFeed, gb].flatMap(x => Array.isArray(x) ? x : []).map(entry => ({
+  pictoFeed = Array.isArray(pcFeed) ? pcFeed : [];
+  plazaFeed = [comments, pictoFeed, gb].flatMap(x => Array.isArray(x) ? x : []).map(entry => ({
     name: entry.name,
     text: entry.text || (entry.drawing ? '그림' : ''),
     date: entry.date,
@@ -2334,6 +2502,8 @@ const plaza = createPlaza({
   root: $('#plaza'),
   getPhotos: () => photos,
   getFriends: () => plazaFeed,
+  getPictoFeed: () => pictoFeed,
+  getMeUser: () => currentUser,
   getProfiles: () => plazaProfiles,
   getMeId: () => currentUser?.id || '',
   ownerName: () => currentUser?.name || (store.get('intro', '') || '').trim().split(/\s+/)[0]?.slice(0, 8) || '나',

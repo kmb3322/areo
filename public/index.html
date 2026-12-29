@@ -13,6 +13,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+KR:wght@300;400;500;600&family=Open+Sans:wght@300;400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/aero.css">
+<link rel="stylesheet" href="css/wiiu-plaza.css">
+<link rel="stylesheet" href="css/dsi-camera.css">
+<link rel="stylesheet" href="css/wmp9-aero.css">
 </head>
 <body>
 
@@ -248,87 +251,290 @@
       </div>
     </section>
 
-    <!-- ============ Windows Media Player 11 (Vista) ============ -->
+    <!-- ============ Windows Media Player 9 Series (Windows XP) ============ -->
     <section class="window win-wmp" id="win-wmp" data-app="wmp" style="--w:940px;--h:650px" hidden>
-      <header class="titlebar wmp-titlebar"><span class="tb-icon ico-wmp"></span><span class="tb-title">Windows Media Player</span>
+      <header class="titlebar"><span class="tb-icon ico-wmp"></span><span class="tb-title">Media Player</span>
         <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
       <div class="win-body wmp-body">
-        <nav class="wmp-topbar">
-          <div class="wmp-nav">
-            <button type="button" class="wmp-nav-btn on" data-pane="now">지금 재생 중</button>
-            <button type="button" class="wmp-nav-btn" data-pane="library">라이브러리</button>
-            <button type="button" class="wmp-nav-btn" data-pane="youtube">YouTube</button>
-          </div>
-          <div class="wmp-top-actions">
-            <button type="button" class="wmp-mini-btn" id="wmpVizBtn" title="시각화">시각화</button>
-            <button type="button" class="wmp-mini-btn" id="wmpUploadBtn" title="추가">추가</button>
-            <input type="file" id="wmpFileInput" accept="video/mp4,video/webm,video/ogg" hidden>
-          </div>
-        </nav>
 
-        <div class="wmp-main">
-          <!-- Now Playing stage -->
-          <div class="wmp-pane wmp-stage-pane" data-pane="now">
-            <div class="wmp-screen">
-              <video id="wmpVideo" playsinline hidden></video>
-              <iframe id="wmpYt" title="YouTube Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen hidden></iframe>
-              <canvas id="wmpViz" hidden></canvas>
-              <div class="wmp-idle" id="wmpIdle">
-                <img src="img/icons/orig/vista-wmp.png" alt="" class="wmp-idle-ico">
-                <h3>Windows Media Player</h3>
-              </div>
-            </div>
-          </div>
-
-          <!-- Project Videos Library -->
-          <div class="wmp-pane wmp-lib-pane" data-pane="library" hidden>
-            <div class="wmp-pane-head">
-              <b>라이브러리</b>
-              <span>MP4 / WEBM / OGG</span>
-            </div>
-            <div class="wmp-local-grid" id="wmpLocalList"></div>
-          </div>
-
-          <!-- YouTube Search -->
-          <div class="wmp-pane wmp-yt-pane" data-pane="youtube" hidden>
-            <form class="wmp-yt-form" id="wmpYtForm">
-              <input id="wmpYtQuery" class="wmp-search-in" placeholder="검색">
-              <button type="submit" class="aero-pill blue">검색</button>
-            </form>
-            <div class="wmp-yt-chips" id="wmpYtChips">
-              <button type="button" data-q="frutiger aero playlist">Frutiger Aero</button>
-              <button type="button" data-q="windows vista dreamscene">Vista DreamScene</button>
-              <button type="button" data-q="nintendo dsi wii menu music">Wii / DSi 감성</button>
-              <button type="button" data-q="y2k cyber aesthetic mv">Y2K MV</button>
-              <button type="button" data-q="playstation 3 xmb ambience">PS3 XMB</button>
-            </div>
-            <div class="wmp-yt-results" id="wmpYtResults"></div>
+        <div class="wmp-menubar">
+          <label for="wmpUploadBtn">File</label>
+          <label for="wmpPlaylistToggle">View</label>
+          <label for="wmpPlay">Play</label>
+          <label for="wmpEqBtn">Tools</label>
+          <span>Help</span>
+          <div class="wmp-theme-bar" id="wmpThemeBar" role="group" aria-label="Theme">
+            <span class="wmp-theme-lbl">Theme</span>
+            <button type="button" class="wmp-swatch on" data-theme="aqua" title="Theme: Aqua" aria-label="Theme: Aqua" aria-pressed="true"></button>
+            <button type="button" class="wmp-swatch" data-theme="emerald" title="Theme: Vista Emerald" aria-label="Theme: Vista Emerald" aria-pressed="false"></button>
+            <button type="button" class="wmp-swatch" data-theme="sapphire" title="Theme: Deep Sapphire" aria-label="Theme: Deep Sapphire" aria-pressed="false"></button>
+            <button type="button" class="wmp-swatch" data-theme="amethyst" title="Theme: Y2K Amethyst" aria-label="Theme: Y2K Amethyst" aria-pressed="false"></button>
+            <button type="button" class="wmp-swatch" data-theme="pearl" title="Theme: Silver Pearl" aria-label="Theme: Silver Pearl" aria-pressed="false"></button>
           </div>
         </div>
 
-        <!-- Iconic Vista WMP 11 Glass Transport Bar -->
-        <footer class="wmp-transport">
-          <div class="wmp-seek-row">
-            <input type="range" id="wmpSeek" class="wmp-range" min="0" max="1000" value="0" aria-label="재생 위치">
+        <div class="wmp-topbar">
+          <label class="wmp-orb-toggle" id="wmpSidebarToggle" for="wmpRailHandle" title="Toggle Task Pane" aria-label="Toggle Task Pane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.800 8 3.800l3 3M5 9.200l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.700"/></svg></label>
+          <div class="wmp-crest">
+            <svg class="wmp-crest-bg" viewBox="0 0 1200 36" aria-hidden="true">
+              <defs>
+                <linearGradient id="w9Crest" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="36"><stop offset="0" stop-color="#f6fcff" stop-opacity=".92"/><stop offset=".46" stop-color="#d7ecfa" stop-opacity=".86"/><stop offset=".5" stop-color="#b8daf0" stop-opacity=".86"/><stop offset="1" stop-color="#e4f5ff" stop-opacity=".90"/></linearGradient>
+                <pattern id="w9Grain" patternUnits="userSpaceOnUse" width="512" height="128"><image href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='128'%3E%3Cfilter id='g' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.005 .55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 18 -9 0 0 0 18 -9 0 0 0 18 -9 0 0 0 1 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='.11 .03 0 .04 .14'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='512' height='128' filter='url(%23g)'/%3E%3C/svg%3E" width="512" height="128"/></pattern>
+              </defs>
+              <path d="M0 31C20 31 26 22 36 13C45 4 51 1 66 1H1200V36H0Z" fill="url(#w9Crest)"/>
+              <path d="M0 31C20 31 26 22 36 13C45 4 51 1 66 1H1200V36H0Z" fill="url(#w9Grain)"/>
+              <path d="M0 29.500C20 29.500 25 20.500 35 11.500C44 2.500 50 0 65 0H1200" fill="none" stroke="#3d4d5e" stroke-opacity=".8" stroke-width="1.500"/>
+              <path d="M0 32C21 32 27 23 37 14C46 5 52 2 66 2H1200" fill="none" stroke="#fff" stroke-width="1.300"/>
+            </svg>
+            <span class="wmp-crest-tab">
+              <svg class="wmp-crest-ico" viewBox="0 0 16 18" aria-hidden="true"><path d="M1 1h10l4 4v12H1Z" fill="#fff" stroke="#4d6076" stroke-width="1.200"/><path d="M11 1v4h4" fill="#c9d6e2" stroke="#4d6076" stroke-width="1"/><path d="M5 6 11.500 10.200 5 14.500Z" fill="#1376d8"/></svg>
+              <b id="wmpActivePaneTitle">Now Playing</b>
+              <svg class="wmp-crest-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.500 1.500 6 6l4.500-4.500" fill="none" stroke="#183458" stroke-width="2.400"/></svg>
+            </span>
           </div>
-          <div class="wmp-controls-row">
-            <div class="wmp-now-info">
-              <b id="wmpNowTitle">Windows Media Player</b>
-              <small id="wmpNowSub"></small>
+        </div>
+
+        <div class="wmp-frame">
+          <aside class="wmp-rail">
+            <svg class="wmp-rail-cap" viewBox="0 0 112 48" aria-hidden="true">
+              <defs>
+                <linearGradient id="w9Pale" gradientUnits="userSpaceOnUse" x1="6" y1="0" x2="112" y2="0"><stop offset="0" stop-color="#f2faff" stop-opacity=".88"/><stop offset=".62" stop-color="#d8eefb" stop-opacity=".84"/><stop offset="1" stop-color="#bddcf1" stop-opacity=".84"/></linearGradient>
+                <clipPath id="w9CapLo"><path d="M0 19H112V48H0Z"/></clipPath>
+              </defs>
+              <path d="M0 19H112V48H0Z" fill="#50a3d8" fill-opacity=".82"/>
+              <path d="M112 14C92 14 88 30 70 30H14Q6 30 6 38V48H112Z" fill="url(#w9Pale)"/>
+              <path d="M0 19H112V48H0Z" fill="url(#w9Grain)" clip-path="url(#w9CapLo)"/>
+              <path d="M112 13.500C91.500 13.500 87.500 29.500 70 29.500H14Q5.500 29.500 5.500 38V48" fill="none" stroke="#44566a" stroke-opacity=".85"/>
+              <path d="M112 15C93 15 89 31 71 31H15Q7 31 7 39V48" fill="none" stroke="#fff" stroke-width="1.200"/>
+            </svg>
+            <nav class="wmp-nav">
+              <button type="button" class="wmp-nav-btn on" data-pane="now"><span>Now Playing</span></button>
+              <button type="button" class="wmp-nav-btn" data-pane="library"><span><i class="wmp-x">Media </i>Library</span></button>
+              <button type="button" class="wmp-nav-btn" data-pane="youtube"><span><i class="wmp-x">Media </i>Guide</span></button>
+              <button type="button" class="wmp-rail-btn" id="wmpUploadBtn"><span>Open File</span></button>
+              <button type="button" class="wmp-rail-btn" id="wmpCompactBtn" aria-pressed="false"><span>Compact<i class="wmp-x"> Mode</i></span></button>
+              <input type="file" id="wmpFileInput" accept="video/*,audio/*" multiple hidden>
+              <svg class="wmp-rail-more" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1.500 6 5l4-3.500M2 6.500 6 10l4-3.500" fill="none" stroke="#2c4058" stroke-width="1.700"/></svg>
+            </nav>
+            <svg class="wmp-rail-foot" viewBox="0 0 112 116" aria-hidden="true">
+              <defs>
+                <linearGradient id="w9FootB" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="102"><stop offset="0" stop-color="#48b3e8" stop-opacity=".84"/><stop offset=".48" stop-color="#197ec4" stop-opacity=".86"/><stop offset="1" stop-color="#0d5394" stop-opacity=".88"/></linearGradient>
+                <linearGradient id="w9FootR" gradientUnits="userSpaceOnUse" x1="0" y1="70" x2="0" y2="116"><stop offset="0" stop-color="#0d467c" stop-opacity=".88"/><stop offset="1" stop-color="#2286c4" stop-opacity=".84"/></linearGradient>
+                <linearGradient id="w9FootP" gradientUnits="userSpaceOnUse" x1="0" y1="32" x2="0" y2="116"><stop offset="0" stop-color="#f4fbff" stop-opacity=".90"/><stop offset=".44" stop-color="#d6ecfa" stop-opacity=".84"/><stop offset=".49" stop-color="#b9dcf2" stop-opacity=".84"/><stop offset="1" stop-color="#e4f6ff" stop-opacity=".90"/></linearGradient>
+                <linearGradient id="w9FootG" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="50"><stop stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#9cf2ff" stop-opacity=".08"/></linearGradient>
+                <clipPath id="w9FootHi"><path d="M0 0H112V32H0Z"/></clipPath><clipPath id="w9FootLo"><path d="M0 32H112V116H0Z"/></clipPath>
+              </defs>
+              <path d="M0 0H112V34H0Z" fill="url(#w9Pale)" clip-path="url(#w9FootHi)"/>
+              <path d="M60 32H112V116H60Z" fill="url(#w9FootP)"/>
+              <path d="M0 0H6Q6 4 12 6L74 22C94 27 101.500 40 101.500 54V100C70 90 28 80 0 69Z" fill="url(#w9FootB)"/>
+              <path d="M0 69C28 80 70 90 101.500 100C105 109 112 114 112 116H0Z" fill="url(#w9FootR)"/>
+              <path d="M0 0H112V116H0Z" fill="url(#w9Grain)"/>
+              <path d="M2 4Q7 8 13 9.500L73 25C90 29.500 97 40 98 52C70 34 34 36 2 44Z" fill="url(#w9FootG)"/>
+              <path d="M6 0Q6 3 12 5L74 21C94.500 26 102.500 39 102.500 54V92C103 105 110 113 112 114" fill="none" stroke="#fff" stroke-width="1.600"/>
+              <path d="M5 0Q5 5 12 7L74 23C93 28 100.500 41 100.500 54V99" fill="none" stroke="#16253a" stroke-opacity=".75"/>
+              <path d="M0 69C28 80 70 90 101.500 100" fill="none" stroke="#111d2d" stroke-opacity=".7" stroke-width="2"/>
+              <path d="M0 70.500C28 81.500 70 91.500 102 101.500" fill="none" stroke="#a9bccf" stroke-opacity=".7"/>
+            </svg>
+            <button type="button" class="wmp-rail-handle" id="wmpRailHandle" title="Toggle Task Pane" aria-label="Toggle Task Pane"></button>
+          </aside>
+
+          <div class="wmp-deck">
+            <div class="wmp-well">
+              <div class="wmp-main">
+                <!-- Now Playing -->
+                <div class="wmp-pane wmp-stage-pane" data-pane="now">
+                  <div class="wmp-stage-col">
+                    <div class="wmp-screen">
+                      <video id="wmpVideo" playsinline hidden></video>
+                      <iframe id="wmpYt" title="YouTube Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen hidden></iframe>
+                      <div class="wmp-idle" id="wmpIdle"></div>
+                    </div>
+                    <div class="wmp-enh" id="wmpEnh" hidden>
+                      <div class="wmp-enh-left">
+                        <button type="button" class="wmp-enh-toggle on" id="wmpEqToggle" aria-pressed="true">EQ On</button>
+                        <select id="wmpEqPreset" class="wmp-enh-select" aria-label="EQ Preset">
+                          <option value="flat">Flat</option><option value="bass">Bass Boost</option><option value="aqua">Aqua Pop</option><option value="club">Club</option><option value="acoustic">Acoustic</option>
+                        </select>
+                      </div>
+                      <div class="wmp-eq-bands">
+                        <label class="wmp-eq-col"><input type="range" class="wmp-eq-band" data-band="0" min="-12" max="12" step="1" value="0" aria-label="60 Hz"><span>60</span></label>
+                        <label class="wmp-eq-col"><input type="range" class="wmp-eq-band" data-band="1" min="-12" max="12" step="1" value="0" aria-label="230 Hz"><span>230</span></label>
+                        <label class="wmp-eq-col"><input type="range" class="wmp-eq-band" data-band="2" min="-12" max="12" step="1" value="0" aria-label="910 Hz"><span>910</span></label>
+                        <label class="wmp-eq-col"><input type="range" class="wmp-eq-band" data-band="3" min="-12" max="12" step="1" value="0" aria-label="3.6 kHz"><span>3.6k</span></label>
+                        <label class="wmp-eq-col"><input type="range" class="wmp-eq-band" data-band="4" min="-12" max="12" step="1" value="0" aria-label="14 kHz"><span>14k</span></label>
+                      </div>
+                      <div class="wmp-enh-right">
+                        <div class="wmp-speed-group" id="wmpSpeedGroup" role="group" aria-label="Playback Speed">
+                          <button type="button" data-rate="0.5">0.5x</button>
+                          <button type="button" data-rate="0.75">0.75x</button>
+                          <button type="button" data-rate="1" class="on">1x</button>
+                          <button type="button" data-rate="1.25">1.25x</button>
+                          <button type="button" data-rate="1.5">1.5x</button>
+                          <button type="button" data-rate="2">2x</button>
+                        </div>
+                        <button type="button" class="wmp-enh-mode" id="wmpEnhMode">Mode: Off</button>
+                        <button type="button" class="wmp-enh-close" id="wmpEnhClose" title="Close Enhancements" aria-label="Close Enhancements">×</button>
+                      </div>
+                    </div>
+                    <div class="wmp-stage-bar">
+                      <button type="button" class="wmp-chip" id="wmpEqBtn" title="Enhancements (EQ &amp; Speed)" aria-label="Enhancements (EQ &amp; Speed)" aria-pressed="false"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M4.500 2.500v11M9 2.500v11M13.500 2.500v11" fill="none" stroke="currentColor" stroke-width="1.200"/><path d="M2.500 8.500h4v2.500h-4zM7 4h4v2.500H7zM11.500 7h4v2.500h-4z" fill="currentColor"/></svg></button>
+                      <span class="wmp-stage-status" id="wmpStageStatus">Ready</span>
+                      <button type="button" class="wmp-chip wmp-pl-toggle" id="wmpPlaylistToggle" title="Toggle Playlist" aria-label="Toggle Playlist"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2.500 3.500h13v9h-13zM12 3.500v9M12 8h3.500" fill="none" stroke="currentColor" stroke-width="1.300"/><path d="M4 7.300h2.500V5.500L10 8l-3.500 2.500V8.700H4Z" fill="currentColor"/></svg></button>
+                      <button type="button" class="wmp-chip" id="wmpFullBtn" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2.500 3.500h13v9h-13z" fill="none" stroke="currentColor" stroke-width="1.300"/><path d="M7.500 10.500 12 6M8.700 5.500h3.800v3.800" fill="none" stroke="currentColor" stroke-width="1.500"/></svg></button>
+                    </div>
+                  </div>
+                  <aside class="wmp-playlist" id="wmpPlaylist" aria-label="Playlist">
+                    <div class="wmp-pl-head">Now Playing</div>
+                    <div class="wmp-pl-artbox"><div class="wmp-pl-art" id="wmpPlaylistArt">
+                      <svg viewBox="0 0 170 170" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="w9ArtF" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="134" y2="0"><stop stop-color="#7f8fa1"/><stop offset=".28" stop-color="#c3ced9"/><stop offset=".33" stop-color="#ffffff"/><stop offset=".38" stop-color="#d3dce5"/><stop offset=".46" stop-color="#ffffff"/><stop offset=".66" stop-color="#bfcad6"/><stop offset="1" stop-color="#8292a5"/></linearGradient>
+                          <radialGradient id="w9ArtH" cx=".4" cy=".28" r=".75"><stop stop-color="#ffffff"/><stop offset=".16" stop-color="#e2e9f1"/><stop offset=".5" stop-color="#7a8ca2"/><stop offset=".85" stop-color="#33445a"/><stop offset="1" stop-color="#16202e"/></radialGradient>
+                          <linearGradient id="w9ArtS" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#3f5064"/><stop offset=".4" stop-color="#ffffff"/><stop offset=".6" stop-color="#93a3b5"/><stop offset="1" stop-color="#28384c"/></linearGradient>
+                          <linearGradient id="w9ArtC" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#5c6d82"/><stop offset=".55" stop-color="#e8eef4"/><stop offset="1" stop-color="#7687a0"/></linearGradient>
+                          <linearGradient id="w9ArtG" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1f2c3d"/><stop offset=".55" stop-color="#a9b8c8"/><stop offset="1" stop-color="#1a2636"/></linearGradient>
+                          <linearGradient id="w9ArtR" gradientUnits="userSpaceOnUse" x1="0" y1="104" x2="0" y2="166"><stop stop-color="#152132" stop-opacity=".55"/><stop offset="1" stop-color="#152132"/></linearGradient>
+                          <clipPath id="w9ArtClip"><path d="M0 0H170V170H0Z"/></clipPath>
+                          <g id="w9Film">
+                            <path d="M0 14C14 12 26 9 42 10C49 14 47 38 55 40C75 42 110 34 134 30V122C110 128 75 128 55 126C47 124 49 103 42 99C26 98 14 101 0 102Z" fill="url(#w9ArtF)"/>
+                            <path d="M42 10V99M91 37V127" stroke="#1f2c3d" stroke-width="3" fill="none"/>
+                            <g fill="none"><path d="M0 14C14 12 26 9 42 10C49 14 47 38 55 40C75 42 110 34 134 30M0 102C14 101 26 98 42 99C49 103 47 124 55 126C75 128 110 128 134 122" stroke="#0c131d" stroke-width="15"/><path d="M2 14C14 12 26 9 42 10C49 14 47 38 55 40C75 42 110 34 134 30M2 102C14 101 26 98 42 99C49 103 47 124 55 126C75 128 110 128 134 122" stroke="#cdd7e1" stroke-width="9.500" stroke-dasharray="5 3.500"/></g>
+                          </g>
+                        </defs>
+                        <g clip-path="url(#w9ArtClip)">
+                          <path d="M0 0H170V170H0Z" fill="#152132"/>
+                          <use href="#w9Film" transform="matrix(1 0 0 -1 0 214)" opacity=".5"/>
+                          <path d="M0 108H46L54 134H170V170H0Z" fill="url(#w9ArtR)"/>
+                          <path d="M0 110H42L50 134H170V170H0Z" fill="#152132" fill-opacity=".45"/>
+                          <use href="#w9Film"/>
+                          <path d="M142 9C147 24 168 24 165 58C160 44 151 38 142 36Z" fill="url(#w9ArtG)"/>
+                          <path d="M131 8Q136.500 4 142 8V104C142 126 118 140 97 136C84 134 76 126 74 116L131 92Z" fill="url(#w9ArtC)"/>
+                          <path d="M131 8Q136.500 4 142 8V104L131 110Z" fill="url(#w9ArtS)"/>
+                          <ellipse cx="103" cy="105" rx="31" ry="24" transform="rotate(-24 103 105)" fill="url(#w9ArtH)" stroke="#141f2d" stroke-width="1.200"/>
+                          <ellipse cx="96" cy="94" rx="14" ry="7" transform="rotate(-28 96 94)" fill="#fff" fill-opacity=".72"/>
+                          <path d="M84 121C100 131 122 122 129 104" fill="none" stroke="#6cc8ff" stroke-opacity=".75" stroke-width="2.500" stroke-linecap="round"/>
+                          <path d="M0 0H170V52C116 58 56 70 0 96Z" fill="#fff" fill-opacity=".1"/>
+                        </g>
+                      </svg>
+                    </div></div>
+                    <div class="wmp-pl-list" id="wmpPlaylistList"></div>
+                    <div class="wmp-pl-foot">
+                      <label class="wmp-chip" for="wmpUploadBtn" title="Open Local File" aria-label="Open Local File"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M4.500 2.500h6.500l3 3v8h-9.500zM11 2.500v3h3" fill="none" stroke="currentColor" stroke-width="1.300"/><path d="M7.500 6v5l3.700-2.500Z" fill="currentColor"/></svg></label>
+                      <span id="wmpTotalTime">Total Time: 0:00</span>
+                    </div>
+                  </aside>
+                </div>
+
+                <!-- Media Library -->
+                <div class="wmp-pane wmp-lib-pane" data-pane="library" hidden>
+                  <div class="wmp-pane-head"><b>Media Library</b><small>MP4 / WEBM / OGG / MP3</small></div>
+                  <div class="wmp-pane-scroll"><div class="wmp-local-grid" id="wmpLocalList"></div></div>
+                </div>
+
+                <!-- Media Guide (YouTube) -->
+                <div class="wmp-pane wmp-yt-pane" data-pane="youtube" hidden>
+                  <div class="wmp-pane-head"><b>Media Guide</b></div>
+                  <div class="wmp-yt-tools">
+                    <form class="wmp-yt-form" id="wmpYtForm">
+                      <input id="wmpYtQuery" class="wmp-search-in" placeholder="Search YouTube or paste URL" aria-label="Search YouTube or paste URL">
+                      <button type="submit" class="wmp-xpbtn">Search</button>
+                    </form>
+                    <div class="wmp-yt-chips" id="wmpYtChips">
+                      <button type="button" data-q="frutiger aero playlist">Frutiger Aero</button>
+                      <button type="button" data-q="windows vista dreamscene">Vista DreamScene</button>
+                      <button type="button" data-q="nintendo dsi wii menu music">Wii / DSi OST</button>
+                      <button type="button" data-q="y2k cyber aesthetic mv">Y2K MV</button>
+                      <button type="button" data-q="playstation 3 xmb ambience">PS3 XMB</button>
+                    </div>
+                  </div>
+                  <div class="wmp-pane-scroll"><div class="wmp-yt-results" id="wmpYtResults"></div></div>
+                </div>
+              </div>
+
+              <div class="wmp-led-bar">
+                <i class="wmp-led-dot" id="wmpLedDot" aria-hidden="true"></i>
+                <b id="wmpNowTitle">Media Player</b>
+                <small id="wmpNowSub"></small>
+                <span class="wmp-time" id="wmpTime">0:00 / 0:00</span>
+                <button type="button" class="wmp-restore-btn" id="wmpCompactExit" title="Return to Full Mode" aria-label="Return to Full Mode">Full Mode</button>
+              </div>
             </div>
-            <div class="wmp-btns">
-              <button type="button" class="wmp-pill" id="wmpStop" title="정지" aria-label="정지"></button>
-              <button type="button" class="wmp-pill" id="wmpPrev" title="이전" aria-label="이전"></button>
-              <button type="button" class="wmp-orb" id="wmpPlay" title="재생/일시정지" aria-label="재생/일시정지"><i></i></button>
-              <button type="button" class="wmp-pill" id="wmpNext" title="다음" aria-label="다음"></button>
-            </div>
-            <div class="wmp-right-ctl">
-              <span class="wmp-time" id="wmpTime">0:00 / 0:00</span>
-              <button type="button" class="wmp-mute" id="wmpMute" title="음소거" aria-label="음소거"></button>
-              <input type="range" id="wmpVol" class="wmp-vol" min="0" max="100" value="85" aria-label="볼륨">
-            </div>
+
+            <footer class="wmp-transport">
+              <!-- raised right shelf and the recess below it -->
+              <svg class="wmp-shelf" viewBox="0 0 3000 84" aria-hidden="true">
+                <defs>
+                  <linearGradient id="w9Apron" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="84"><stop offset="0" stop-color="#f4fbff" stop-opacity=".90"/><stop offset=".44" stop-color="#d6ecfa" stop-opacity=".84"/><stop offset=".49" stop-color="#b9dcf2" stop-opacity=".84"/><stop offset="1" stop-color="#e4f6ff" stop-opacity=".90"/></linearGradient>
+                  <linearGradient id="w9Shelf" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="63"><stop stop-color="#fff" stop-opacity=".75"/><stop offset=".48" stop-color="#d4f4ff" stop-opacity=".22"/><stop offset="1" stop-color="#3898d4" stop-opacity=".24"/></linearGradient>
+                  <linearGradient id="w9Rec" gradientUnits="userSpaceOnUse" x1="0" y1="63" x2="0" y2="84"><stop offset="0" stop-color="#0f4c84" stop-opacity=".86"/><stop offset=".45" stop-color="#1d74b4" stop-opacity=".84"/><stop offset="1" stop-color="#3fa8de" stop-opacity=".82"/></linearGradient>
+                  <linearGradient id="w9ShF" gradientUnits="userSpaceOnUse" x1="6" y1="0" x2="54" y2="0"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+                  <mask id="w9ShM" maskUnits="userSpaceOnUse" x="0" y="0" width="3000" height="84"><path d="M0 0H3000V84H0Z" fill="url(#w9ShF)"/></mask>
+                </defs>
+                <path d="M-2000 0H3000V84H-2000Z" fill="url(#w9Apron)"/>
+                <path d="M0 84C16 83 21 75 29 69C35 64 39 63 46 63H3000V84Z" fill="url(#w9Rec)"/>
+                <path d="M2 78C24 63 32 35 48 24C54 21 58 20 66 20H3000V62H46C34 62 26 72 2 78Z" fill="url(#w9Shelf)" mask="url(#w9ShM)"/>
+                <path d="M-2000 0H3000V84H-2000Z" fill="url(#w9Grain)"/>
+                <path d="M2 77C24 62 32 34 48 23C54 20 58 19.500 66 19.500H3000" fill="none" stroke="#6f7b88" stroke-opacity=".6" mask="url(#w9ShM)"/>
+                <path d="M2 78C24 63 32 35 48 24C54 21 58 20.500 66 20.500H3000" fill="none" stroke="#fff" stroke-opacity=".9" mask="url(#w9ShM)"/>
+                <path d="M-2000 .500H3000" stroke="#fff"/>
+                <path d="M4 86C20 85 26 77 33 71.500C38 67 42 65.500 48 65.500H3000" fill="none" stroke="#0e1826" stroke-opacity=".5" stroke-width="3"/>
+                <path d="M0 84C16 83 21 75 29 69C35 64 39 63 46 63H3000" fill="none" stroke="#33455a" stroke-width="2.600"/>
+                <path d="M0 82.500C15 81.500 20 73.500 28 67.500C34 62.500 38 61.500 46 61.500H3000" fill="none" stroke="#fff" stroke-width="1.400"/>
+                <path d="M-2000 83.500H4" stroke="#6f7b88"/>
+              </svg>
+              <svg class="wmp-shelf-end" viewBox="0 0 30 84" aria-hidden="true">
+                <path d="M12 63C20 63 28 58 30 48V63Z" fill="#33465d"/>
+                <path d="M30 47C28 58 20 63.500 12 63.500" fill="none" stroke="#33455a" stroke-width="1.600"/>
+                <path d="M28.800 0V46C27.500 56 20 61.500 12 61.500" fill="none" stroke="#fff" stroke-width="1.400"/>
+              </svg>
+              <div class="wmp-seek-row">
+                <label class="wmp-endcap" for="wmpPrev" title="Previous" aria-label="Previous"><svg viewBox="0 0 14 8" aria-hidden="true"><path d="M6 .500v7L.500 4ZM13 .500v7L7.500 4Z" fill="currentColor"/></svg></label>
+                <input type="range" id="wmpSeek" class="wmp-range" min="0" max="1000" value="0" aria-label="Seek">
+                <label class="wmp-endcap" for="wmpNext" title="Next" aria-label="Next"><svg viewBox="0 0 14 8" aria-hidden="true"><path d="M1 .500v7L6.500 4ZM8 .500v7L13.500 4Z" fill="currentColor"/></svg></label>
+              </div>
+              <div class="wmp-controls">
+                <svg class="wmp-socket" viewBox="0 0 142 64" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="w9Sock" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="63"><stop stop-color="#5f89ae"/><stop offset=".4" stop-color="#a6c9e3"/><stop offset=".84" stop-color="#e2f3fe"/><stop offset="1" stop-color="#fff"/></linearGradient>
+                    <linearGradient id="w9SockB" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="63"><stop stop-color="#3f668a"/><stop offset=".55" stop-color="#8fb4d0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+                    <linearGradient id="w9PearlY" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="21"><stop stop-color="#fff"/><stop offset=".46" stop-color="#e2f3fe"/><stop offset=".52" stop-color="#b4d8f0"/><stop offset="1" stop-color="#c8fbff"/></linearGradient><linearGradient id="w9LitY" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="21"><stop stop-color="#a8e6ff"/><stop offset=".46" stop-color="#38b0f6"/><stop offset=".52" stop-color="#0e78dc"/><stop offset="1" stop-color="#6ceaff"/></linearGradient>
+                    <linearGradient id="w9PearlX" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="44"><stop stop-color="#fff"/><stop offset=".46" stop-color="#e2f3fe"/><stop offset=".52" stop-color="#b4d8f0"/><stop offset="1" stop-color="#c8fbff"/></linearGradient><linearGradient id="w9LitX" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="44"><stop stop-color="#a8e6ff"/><stop offset=".46" stop-color="#38b0f6"/><stop offset=".52" stop-color="#0e78dc"/><stop offset="1" stop-color="#6ceaff"/></linearGradient>
+                    <path id="w9BeanY" d="M8 13C10.500 7 21 5.800 28.200 8.800"/><path id="w9BeanX" d="M9 9Q19 22 9 35"/>
+                  </defs>
+                  <path d="M20 1.200C30 .800 40 1 47 5C53 8.500 55 5.500 60 3.800C64 1.800 69 1 75 1C84 1 91 4 96 8C100 10.500 103 6.500 112 6.500C125 7 134 18 134 32C134 46 125 57 112 57.500C103 57.500 100 53.500 96 56C90 60.500 83 63 75 63C65 63 57 60 51 55C46 52 43 54 40 57C37 61 32 63 27 63C18 63 11.500 56.500 11.500 48C11.500 42 14 39 13 34C12 30 3 27 2.500 18C2.500 8 10 1.500 20 1.200Z" fill="url(#w9Sock)" stroke="#fff" stroke-opacity=".85" stroke-width="2.400"/>
+                  <path d="M20 1.200C30 .800 40 1 47 5C53 8.500 55 5.500 60 3.800C64 1.800 69 1 75 1C84 1 91 4 96 8C100 10.500 103 6.500 112 6.500C125 7 134 18 134 32C134 46 125 57 112 57.500C103 57.500 100 53.500 96 56C90 60.500 83 63 75 63C65 63 57 60 51 55C46 52 43 54 40 57C37 61 32 63 27 63C18 63 11.500 56.500 11.500 48C11.500 42 14 39 13 34C12 30 3 27 2.500 18C2.500 8 10 1.500 20 1.200Z" fill="url(#w9Grain)" stroke="url(#w9SockB)"/>
+                </svg>
+                <button type="button" class="wmp-orb" id="wmpPlay" title="Play / Pause" aria-label="Play / Pause"><i></i></button>
+                <button type="button" class="wmp-pill" id="wmpStop" title="Stop" aria-label="Stop"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M7.500 7.500h7v7h-7z" fill="currentColor"/></svg></button>
+                <button type="button" class="wmp-bean" id="wmpPrev" title="Previous" aria-label="Previous"><svg viewBox="0 0 36 21" aria-hidden="true"><g class="wmp-bean-body" fill="none" stroke-linecap="round"><use href="#w9BeanY" class="b-ring"/><use href="#w9BeanY" class="b-rim"/><use href="#w9BeanY" class="b-edge"/><use href="#w9BeanY" class="b-gel" stroke="url(#w9PearlY)"/><use href="#w9BeanY" class="b-lit" stroke="url(#w9LitY)"/><path class="b-glow" d="M9 16.500C11.500 11.500 21 10 29 13"/><path class="b-wet" d="M8 9.500C11 4.500 21 3.400 28.500 6.200"/></g><path d="M14 3.800H15.600V11.200H14ZM23 3.800V11.200L16.200 7.500Z" fill="currentColor"/></svg></button>
+                <button type="button" class="wmp-bean" id="wmpNext" title="Next" aria-label="Next"><svg viewBox="0 0 24 44" aria-hidden="true"><g class="wmp-bean-body" fill="none" stroke-linecap="round"><use href="#w9BeanX" class="b-ring"/><use href="#w9BeanX" class="b-rim"/><use href="#w9BeanX" class="b-edge"/><use href="#w9BeanX" class="b-gel" stroke="url(#w9PearlX)"/><use href="#w9BeanX" class="b-lit" stroke="url(#w9LitX)"/><path class="b-glow" d="M15.500 28Q14 34 9.500 38.500"/><path class="b-wet" d="M9.500 5.500Q14.500 10.500 15.500 17.500"/></g><path d="M16.300 18.200H17.900V25.800H16.300ZM8.900 18.200V25.800L15.700 22Z" fill="currentColor"/></svg></button>
+                <button type="button" class="wmp-mute" id="wmpMute" title="Mute" aria-label="Mute"><svg viewBox="0 0 25 25" aria-hidden="true"><path d="M6.500 10.500h2.700L13 7.300v10.400l-3.800-3.200H6.500Z" fill="currentColor"/><path class="wmp-snd" d="M15.200 9.300 18 7.800M15.700 12.500h3M15.200 15.700 18 17.200" stroke="currentColor" stroke-width="1.300" fill="none"/><path class="wmp-mx" d="M15 10l4 5M19 10l-4 5" stroke="#d8321c" stroke-width="1.600" fill="none"/></svg></button>
+                <input type="range" id="wmpVol" class="wmp-vol" min="0" max="100" value="85" style="--pct:85%" aria-label="Volume">
+              </div>
+              <button type="button" class="wmp-mini wmp-curve-btn" id="wmpPlayModeBtn" data-mode="off" title="Playback Mode: Off" aria-label="Playback Mode: Off"><svg viewBox="0 0 26 18" aria-hidden="true">
+                <g class="pm-shuffle" fill="none" stroke="currentColor" stroke-width="1.400"><path d="M6 5.500h2.500c4 0 5 7 9 7H19M6 12.500h2.500c1.600 0 2.700-1.200 3.600-2.600M13.700 7.600C14.700 6.400 15.900 5.500 17.500 5.500H19"/><path d="M18.500 3v5L21.500 5.500ZM18.500 10v5l3-2.500Z" fill="currentColor" stroke="none"/></g>
+                <g class="pm-repeat-all" fill="none" stroke="currentColor" stroke-width="1.400"><path d="M6.500 9.500V8Q6.500 5 9.500 5H16M19.500 8.500V10Q19.500 13 16.500 13H10"/><path d="M15.500 2.500v5L18.500 5ZM10.500 10.500v5L7.500 13Z" fill="currentColor" stroke="none"/></g>
+                <g class="pm-repeat-one" fill="none" stroke="currentColor" stroke-width="1.400"><path d="M5.500 9.500V8Q5.500 5 8.500 5H16.500M20.500 8.500V10Q20.500 13 17.500 13H9.500"/><path d="M16 2.500v5L19 5ZM10 10.500v5L7 13Z" fill="currentColor" stroke="none"/><path d="M11.700 8.100 13.300 7V11.500" stroke-width="1.300"/></g>
+              </svg></button>
+              <div class="wmp-ledge">
+                <button type="button" class="wmp-shelf-pill on" id="wmpShelfEq" title="Toggle Equalizer" aria-label="Toggle Equalizer" aria-pressed="true">EQ</button>
+                <select id="wmpShelfPreset" class="wmp-shelf-select" title="EQ Preset" aria-label="EQ Preset">
+                  <option value="flat">Flat</option><option value="bass">Bass Boost</option><option value="aqua">Aqua Pop</option><option value="club">Club</option><option value="acoustic">Acoustic</option>
+                </select>
+                <div class="wmp-shelf-speed-group" id="wmpShelfSpeedGroup" role="group" aria-label="Playback Speed">
+                  <button type="button" data-rate="0.5">0.5x</button>
+                  <button type="button" data-rate="0.75">0.75x</button>
+                  <button type="button" data-rate="1" class="on" aria-pressed="true">1x</button>
+                  <button type="button" data-rate="1.25">1.25x</button>
+                  <button type="button" data-rate="1.5">1.5x</button>
+                  <button type="button" data-rate="2">2x</button>
+                </div>
+                <label class="wmp-mini wmp-pl-toggle" for="wmpPlaylistToggle" title="Toggle Playlist" aria-label="Toggle Playlist"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M8.500 14.500h-3v-9h9v2M8.500 7.500h8v9h-8z" fill="none" stroke="currentColor" stroke-width="1.200"/><path d="M10 9l4 4M14.300 10v3.300H11" fill="none" stroke="currentColor" stroke-width="1.200"/></svg></label>
+              </div>
+              <svg class="wmp-grip win-resizer" data-dir="se" viewBox="0 0 14 14" aria-hidden="true"><g fill="#0d1826" fill-opacity=".8"><path d="M10 2h2v2h-2zM6 6h2v2H6zM10 6h2v2h-2zM2 10h2v2H2zM6 10h2v2H6zM10 10h2v2h-2z"/></g><g fill="#dfe7ee"><path d="M11 3h2v2h-2zM7 7h2v2H7zM11 7h2v2h-2zM3 11h2v2H3zM7 11h2v2H7zM11 11h2v2h-2z"/></g></svg>
+            </footer>
           </div>
-        </footer>
+        </div>
       </div>
     </section>
 
@@ -532,6 +738,8 @@
                 <button type="button" data-stamp="☺">☺</button>
                 <button type="button" data-stamp="!?">!?</button>
                 <button type="button" class="pc-preset-btn" id="pcPresetBtn" aria-expanded="false" aria-controls="pcPresetPanel" title="도트 프리셋" aria-label="도트 프리셋"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path class="pc-ico-face" d="M5 2h6v1H5zM3 3h10v1H3zM2 4h12v8H2zM3 12h10v1H3zM5 13h6v1H5z" fill="#fff"/><path d="M5 1h6v1H5zM3 2h2v1H3zM11 2h2v1h-2zM2 3h1v1H2zM13 3h1v1h-1zM1 4h1v8H1zM14 4h1v8h-1zM2 12h1v1H2zM13 12h1v1h-1zM3 13h2v1H3zM11 13h2v1h-2zM5 14h6v1H5zM4 4h2v3H4zM10 4h2v3h-2zM5 9h1v1H5zM10 9h1v1h-1zM6 10h4v1H6z" fill="currentColor"/><path class="pc-ico-blush" d="M3 8h2v1H3zM11 8h2v1h-2z" fill="#f2849e"/></svg></button>
+                <button type="button" class="pc-photo-btn" id="pcPhotoBtn" title="정방형 사진 올리기" aria-label="정방형 사진 올리기"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 2h14v12H1z" fill="currentColor"/><path d="M2 3h12v10H2z" fill="#fff"/><path d="M3 4h10v8H3z" fill="#8fd3ff"/><path d="M10 5h2v2h-2z" fill="#ffd23c"/><path d="M6 6h1v1h1v1h1v1h1v1h3v2H3V9h1V8h1V7h1z" fill="#38a846"/><path d="M10 8h1v1h1v1h1v2H8v-1h1v-1h1z" fill="#1f7a2c"/></svg></button>
+                <button type="button" class="pc-camera-btn" id="pcCameraBtn" title="닌텐도 DSi 카메라" aria-label="닌텐도 DSi 카메라"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M5 2h6v1h1v1h3v10H1V4h3V3h1z" fill="currentColor"/><path d="M5 3h6v1h1v1h2v8H2V5h2V4h1z" fill="#f4f7fa"/><path d="M2 11h12v2H2z" fill="#c3cbd4"/><path d="M6 5h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V7h1V6h1z" fill="currentColor"/><path d="M6 6h4v1h1v4h-1v1H6v-1H5V7h1z" fill="#2c88f6"/><path d="M6 7h2v2H6z" fill="#d9f0ff"/><path d="M12 6h1v1h-1z" fill="#ff5a4a"/></svg></button>
               </div>
             </div>
             <div class="pc-preset-panel" id="pcPresetPanel" hidden>
@@ -561,6 +769,12 @@
               </div>
               <div class="pc-pad">
                 <canvas id="pcCanvas" width="320" height="128"></canvas>
+                <div class="pc-photo-bar" id="pcPhotoPreviewBar" hidden>
+                  <img id="pcPhotoThumb" class="pc-photo-thumb" alt="첨부 사진">
+                  <span id="pcPhotoMeta" class="pc-photo-meta"></span>
+                  <button type="button" id="pcPhotoEditBtn" class="pc-photo-mini">꾸미기</button>
+                  <button type="button" id="pcPhotoClearBtn" class="pc-photo-mini danger" aria-label="사진 제거">×</button>
+                </div>
                 <input id="pcText" class="pc-text" placeholder="메시지" maxlength="180" autocomplete="off">
               </div>
               <div class="pc-actions">
@@ -569,10 +783,126 @@
                 <button type="button" class="pc-act pc-clear" id="pcClear"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 2h14v1H1zM1 3h1v1H1zM14 3h1v1H14zM1 4h1v1H1zM14 4h1v1H14zM1 5h1v1H1zM14 5h1v1H14zM1 6h1v1H1zM14 6h1v1H14zM1 7h1v1H1zM14 7h1v1H14zM1 8h1v1H1zM14 8h1v1H14zM1 9h1v1H1zM14 9h1v1H14zM1 10h1v1H1zM14 10h1v1H14zM1 11h1v1H1zM14 11h1v1H14zM1 12h1v1H1zM14 12h1v1H14zM1 13h14v1H1z" fill="currentColor"/><path d="M2 3h12v1H2zM2 4h1v1H2zM5 4h6v1H5zM13 4h1v1H13zM2 5h2v1H2zM6 5h4v1H6zM12 5h2v1H12zM2 6h3v1H2zM7 6h2v1H7zM11 6h3v1H11zM2 7h4v1H2zM10 7h4v1H10zM2 8h4v1H2zM10 8h4v1H10zM2 9h3v1H2zM7 9h2v1H7zM11 9h3v1H11zM2 10h2v1H2zM6 10h4v1H6zM12 10h2v1H12zM2 11h1v1H2zM5 11h6v1H5zM13 11h1v1H13zM2 12h12v1H2z" fill="#fff"/><path d="M3 4h2v1H3zM11 4h2v1H11zM4 5h2v1H4zM10 5h2v1H10zM5 6h2v1H5zM9 6h2v1H9zM6 7h4v1H6zM6 8h4v1H6zM5 9h2v1H5zM9 9h2v1H9zM4 10h2v1H4zM10 10h2v1H10zM3 11h2v1H3zM11 11h2v1H11z" fill="#e2462e"/></svg><span>CLR</span></button>
               </div>
             </div>
+            <input type="file" id="pcPhotoInput" accept="image/*" hidden>
           </div>
         </div>
+
+        <!-- DSi camera: runs on the two PictoChat LCDs -->
+        <div class="dsi-cam-modal" id="dsiCameraModal" role="region" aria-label="닌텐도 DSi 카메라" data-screen="select" data-mode="pictochat" hidden></div>
+      </div>
+      <div class="pc-lightbox" id="pcPhotoLightbox" role="dialog" aria-label="사진 크게 보기" hidden><button type="button" class="pc-lightbox-close" id="pcLightboxClose" aria-label="닫기">×</button><img id="pcLightboxImg" alt="사진 크게 보기"></div>
+    </section>
+
+    <!-- ============ Nintendo DSi Camera (Standalone) ============ -->
+    <section class="window win-pictochat win-camera" id="win-camera" data-app="camera" style="--w:520px;--h:680px" hidden>
+      <header class="titlebar"><span class="tb-icon ico-dsicam"></span><span class="tb-title" id="camWinTitle">닌텐도 DSi 카메라</span>
+        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
+      <div class="win-body pc-body dsi-cam-host" id="winCameraBody">
+        <div class="dsi-cam-modal" id="dsiCameraStandalone" role="region" aria-label="닌텐도 DSi 카메라" data-screen="select" data-mode="standalone"></div>
       </div>
     </section>
+    <!-- shared dual-LCD DOM, cloned into #dsiCameraModal and #dsiCameraStandalone -->
+    <template id="dsiCameraTemplate">
+      <div class="dsi-cam-top">
+        <div class="dsi-cam-top-title" data-dsi="TopTitle">일반 카메라</div>
+        <div class="dsi-cam-top-frame">
+          <div class="dsi-cam-guide" data-dsi="GuideBox">있는 그대로의 사진을
+찍는 렌즈입니다.
+
+찍어 보세요!</div>
+          <canvas class="dsi-cam-top-preview" data-dsi="TopPreview" width="256" height="256" hidden></canvas>
+          <div class="dsi-cam-review" data-dsi="Review" hidden><img data-dsi="ReviewImg" alt="촬영된 사진"><div class="dsi-cam-review-meta" data-dsi="ReviewMeta"></div></div>
+        </div>
+        <div class="dsi-cam-top-foot">
+          <button type="button" class="dsi-top-y" data-dsi="FullBtn"><span class="dsi-key-y">Y</span><span>전체 화면</span></button>
+          <span class="dsi-top-status" data-dsi="Spec">1:1 정방형 · 256px</span>
+        </div>
+      </div>
+      <div class="pc-hinge dsi-cam-hinge" aria-hidden="true"><span class="pc-hinge-mid"></span><span class="pc-hinge-cam"></span><span class="pc-hinge-led"></span></div>
+      <div class="dsi-cam-bot">
+        <div class="dsi-cam-stage" data-dsi="Stage">
+          <video data-dsi="Video" playsinline autoplay muted hidden></video>
+          <canvas class="dsi-cam-canvas" data-dsi="Canvas" width="256" height="256"></canvas>
+          <div class="dsi-cam-reticle" data-dsi="Reticle" aria-hidden="true"></div>
+          <div class="dsi-cam-hint" data-dsi="Hint" hidden></div>
+          <div class="dsi-cam-flash" data-dsi="Flash" aria-hidden="true"></div>
+        </div>
+
+        <div class="dsi-cam-select" data-dsi="SelectUI">
+          <div class="dsi-cam-lenses" data-dsi="Lenses" role="tablist" aria-label="DSi 카메라 렌즈">
+            <button type="button" class="dsi-lens on" role="tab" data-lens="normal" title="일반 카메라" aria-label="일반 카메라" aria-selected="true"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M8 5h5v1h-5zM7 6h7v1h-7zM4 7h13v1h-13zM3 8h15v1h-15zM3 9h6v1h-6zM12 9h6v1h-6zM3 10h5v1h-5zM13 10h5v1h-5zM3 11h5v1h-5zM13 11h5v1h-5zM3 12h5v1h-5zM13 12h5v1h-5zM3 13h6v1h-6zM12 13h6v1h-6zM3 14h15v1h-15zM3 15h15v1h-15zM4 16h13v1h-13z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="distort" title="왜곡 카메라" aria-label="왜곡 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 6h4v1h-4zM4 7h6v1h-6zM4 8h7v1h-7zM16 8h1v1h-1zM4 9h8v1h-8zM15 9h2v1h-2zM4 10h13v1h-13zM4 11h13v1h-13zM4 12h2v1h-2zM9 12h8v1h-8zM4 13h1v1h-1zM10 13h7v1h-7zM11 14h6v1h-6zM12 15h4v1h-4z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="graffiti" title="낙서 카메라" aria-label="낙서 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M12 3h1v1h-1zM11 4h3v1h-3zM10 5h5v1h-5zM9 6h7v1h-7zM8 7h9v1h-9zM7 8h11v1h-11zM6 9h11v1h-11zM5 10h11v1h-11zM4 11h11v1h-11zM4 12h1v1h-1zM6 12h8v1h-8zM4 13h1v1h-1zM7 13h6v1h-6zM4 14h2v1h-2zM8 14h4v1h-4zM4 15h3v1h-3zM9 15h2v1h-2zM4 16h6v1h-6z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="color" title="컬러 카메라" aria-label="컬러 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M12 4h5v1h-5zM11 5h6v1h-6zM8 6h2v1h-2zM11 6h6v1h-6zM8 7h3v1h-3zM12 7h5v1h-5zM9 8h8v1h-8zM8 9h5v1h-5zM14 9h2v1h-2zM7 10h1v1h-1zM9 10h5v1h-5zM6 11h1v1h-1zM10 11h5v1h-5zM6 12h1v1h-1zM11 12h1v1h-1zM13 12h2v1h-2zM6 13h1v1h-1zM10 13h1v1h-1zM5 14h1v1h-1zM7 14h3v1h-3zM4 15h1v1h-1zM6 15h1v1h-1zM3 16h1v1h-1zM5 16h1v1h-1zM3 17h2v1h-2z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="colorswap" title="컬러패드" aria-label="컬러패드" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M6 3h1v1h-1zM6 4h2v1h-2zM4 5h5v1h-5zM13 5h5v1h-5zM3 6h6v1h-6zM12 6h6v1h-6zM3 7h5v1h-5zM9 7h2v1h-2zM12 7h6v1h-6zM3 8h2v1h-2zM6 8h1v1h-1zM9 8h3v1h-3zM13 8h5v1h-5zM3 9h2v1h-2zM10 9h8v1h-8zM3 10h4v1h-4zM9 10h5v1h-5zM15 10h2v1h-2zM4 11h3v1h-3zM8 11h1v1h-1zM10 11h5v1h-5zM7 12h1v1h-1zM11 12h5v1h-5zM7 13h1v1h-1zM12 13h1v1h-1zM14 13h2v1h-2zM7 14h1v1h-1zM11 14h1v1h-1zM6 15h1v1h-1zM8 15h3v1h-3zM5 16h1v1h-1zM7 16h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM4 18h2v1h-2z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="mirror" title="거울 카메라" aria-label="거울 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M8 3h5v1h-5zM6 4h9v1h-9zM5 5h4v1h-4zM12 5h4v1h-4zM4 6h3v1h-3zM9 6h1v1h-1zM11 6h1v1h-1zM14 6h3v1h-3zM4 7h2v1h-2zM10 7h1v1h-1zM15 7h2v1h-2zM3 8h3v1h-3zM9 8h1v1h-1zM11 8h1v1h-1zM15 8h3v1h-3zM3 9h2v1h-2zM6 9h1v1h-1zM8 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM16 9h2v1h-2zM3 10h2v1h-2zM7 10h1v1h-1zM13 10h1v1h-1zM16 10h2v1h-2zM3 11h2v1h-2zM6 11h1v1h-1zM8 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM16 11h2v1h-2zM3 12h3v1h-3zM9 12h1v1h-1zM11 12h1v1h-1zM15 12h3v1h-3zM4 13h2v1h-2zM10 13h1v1h-1zM15 13h2v1h-2zM4 14h3v1h-3zM9 14h1v1h-1zM11 14h1v1h-1zM14 14h3v1h-3zM5 15h4v1h-4zM12 15h4v1h-4zM6 16h9v1h-9zM8 17h5v1h-5z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="mischief" title="장난 카메라" aria-label="장난 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 3h11v1h-11zM4 4h13v1h-13zM4 5h5v1h-5zM12 5h5v1h-5zM4 6h5v1h-5zM12 6h5v1h-5zM4 7h5v1h-5zM12 7h5v1h-5zM4 8h5v1h-5zM12 8h5v1h-5zM4 9h5v1h-5zM12 9h5v1h-5zM4 10h13v1h-13zM4 11h5v1h-5zM12 11h5v1h-5zM4 12h5v1h-5zM12 12h5v1h-5zM4 13h13v1h-13zM5 14h11v1h-11zM10 15h1v1h-1zM9 16h3v1h-3zM8 17h5v1h-5zM8 18h5v1h-5z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="emoter" title="표정 카메라" aria-label="표정 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 3h11v1h-11zM4 4h13v1h-13zM4 5h13v1h-13zM4 6h2v1h-2zM7 6h7v1h-7zM15 6h2v1h-2zM4 7h2v1h-2zM7 7h7v1h-7zM15 7h2v1h-2zM4 8h6v1h-6zM11 8h6v1h-6zM4 9h6v1h-6zM11 9h6v1h-6zM4 10h2v1h-2zM7 10h7v1h-7zM15 10h2v1h-2zM4 11h2v1h-2zM15 11h2v1h-2zM4 12h4v1h-4zM9 12h3v1h-3zM13 12h4v1h-4zM4 13h5v1h-5zM12 13h5v1h-5zM5 14h11v1h-11zM10 15h1v1h-1zM9 16h3v1h-3zM8 17h5v1h-5zM8 18h5v1h-5z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="merge" title="얼굴 합치기" aria-label="얼굴 합치기" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 3h9v1h-9zM3 4h11v1h-11zM3 5h11v1h-11zM3 6h2v1h-2zM6 6h5v1h-5zM12 6h2v1h-2zM3 7h2v1h-2zM6 7h5v1h-5zM12 7h2v1h-2zM3 8h5v1h-5zM9 8h5v1h-5zM3 9h5v1h-5zM9 9h5v1h-5zM3 10h2v1h-2zM6 10h5v1h-5zM12 10h2v1h-2zM3 11h2v1h-2zM12 11h2v1h-2zM3 12h11v1h-11zM4 13h10v1h-10z"/><path fill-opacity=".68" d="M14 8h2v1h-2zM14 9h3v1h-3zM14 10h4v1h-4zM14 11h1v1h-1zM16 11h2v1h-2zM14 12h1v1h-1zM16 12h2v1h-2zM14 13h4v1h-4zM7 14h5v1h-5zM13 14h5v1h-5zM7 15h2v1h-2zM10 15h5v1h-5zM16 15h2v1h-2zM7 16h2v1h-2zM16 16h2v1h-2zM8 17h9v1h-9zM9 18h7v1h-7z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="resemblance" title="닮은꼴 카메라" aria-label="닮은꼴 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 5h5v1h-5zM12 5h5v1h-5zM3 6h7v1h-7zM11 6h7v1h-7zM3 7h1v1h-1zM5 7h3v1h-3zM9 7h1v1h-1zM11 7h1v1h-1zM13 7h3v1h-3zM17 7h1v1h-1zM3 8h3v1h-3zM7 8h3v1h-3zM11 8h3v1h-3zM15 8h3v1h-3zM3 9h7v1h-7zM11 9h7v1h-7zM3 10h2v1h-2zM8 10h2v1h-2zM11 10h2v1h-2zM16 10h2v1h-2zM4 11h5v1h-5zM12 11h5v1h-5zM6 12h1v1h-1zM14 12h1v1h-1zM5 13h3v1h-3zM13 13h3v1h-3zM4 14h5v1h-5zM12 14h5v1h-5zM4 15h5v1h-5zM12 15h5v1h-5zM4 16h5v1h-5zM12 16h5v1h-5zM4 17h5v1h-5zM12 17h5v1h-5z"/></svg></button>
+            <button type="button" class="dsi-lens" role="tab" data-lens="frame" title="프레임 카메라" aria-label="프레임 카메라" aria-selected="false"><svg class="dsi-px" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 5h5v1h-5zM12 5h4v1h-4zM3 6h1v1h-1zM7 6h1v1h-1zM12 6h1v1h-1zM15 6h1v1h-1zM3 7h1v1h-1zM6 7h2v1h-2zM12 7h2v1h-2zM15 7h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM3 9h1v1h-1zM6 9h8v1h-8zM15 9h3v1h-3zM3 10h1v1h-1zM6 10h8v1h-8zM15 10h3v1h-3zM3 11h1v1h-1zM6 11h8v1h-8zM15 11h3v1h-3zM3 12h1v1h-1zM7 12h6v1h-6zM15 12h3v1h-3zM3 13h1v1h-1zM15 13h3v1h-3zM3 14h15v1h-15zM5 15h13v1h-13zM5 16h13v1h-13zM5 17h13v1h-13z"/></svg></button>
+          </div>
+          <div class="dsi-cam-lens-name" data-dsi="LensName">일반 카메라</div>
+          <button type="button" class="dsi-nav-arrow dsi-nav-prev" data-dsi="PrevLens" aria-label="이전 렌즈"><svg class="dsi-px" viewBox="0 0 10 20" aria-hidden="true"><path d="M9 0h1v1h-1zM8 1h2v1h-2zM7 2h3v1h-3zM6 3h4v1h-4zM5 4h5v1h-5zM4 5h6v1h-6zM3 6h7v1h-7zM2 7h8v1h-8zM1 8h9v1h-9zM0 9h10v1h-10zM0 10h10v1h-10zM1 11h9v1h-9zM2 12h8v1h-8zM3 13h7v1h-7zM4 14h6v1h-6zM5 15h5v1h-5zM6 16h4v1h-4zM7 17h3v1h-3zM8 18h2v1h-2zM9 19h1v1h-1z"/></svg></button>
+          <button type="button" class="dsi-nav-arrow dsi-nav-next" data-dsi="NextLens" aria-label="다음 렌즈"><svg class="dsi-px" viewBox="0 0 10 20" aria-hidden="true"><path d="M9 0h1v1h-1zM8 1h2v1h-2zM7 2h3v1h-3zM6 3h4v1h-4zM5 4h5v1h-5zM4 5h6v1h-6zM3 6h7v1h-7zM2 7h8v1h-8zM1 8h9v1h-9zM0 9h10v1h-10zM0 10h10v1h-10zM1 11h9v1h-9zM2 12h8v1h-8zM3 13h7v1h-7zM4 14h6v1h-6zM5 15h5v1h-5zM6 16h4v1h-4zM7 17h3v1h-3zM8 18h2v1h-2zM9 19h1v1h-1z"/></svg></button>
+          <div class="dsi-cam-tabs dsi-cam-selectbar">
+            <button type="button" class="dsi-tab dsi-tab-quit" data-dsi="Quit">돌아가기</button>
+            <button type="button" class="dsi-tab dsi-tab-album" data-dsi="Album">앨범</button>
+            <button type="button" class="dsi-tab dsi-tab-start" data-dsi="Start">시작</button>
+          </div>
+        </div>
+
+        <div class="dsi-cam-subbar" data-dsi="Subbar"></div>
+        <div class="dsi-cam-popup" data-dsi="Popup" hidden></div>
+
+        <div class="dsi-cam-merge-ui" data-dsi="MergeUI" hidden>
+          <div class="dsi-merge-side dsi-merge-a">
+            <span class="dsi-merge-pct" data-dsi="MergePctA">50%</span>
+            <img class="dsi-merge-thumb" data-dsi="MergeThumbA" alt="1번째 얼굴">
+            <button type="button" class="dsi-merge-arrow" data-dsi="MergeLeft" aria-label="왼쪽 얼굴 비중 늘리기">◀</button>
+          </div>
+          <div class="dsi-merge-side dsi-merge-b">
+            <span class="dsi-merge-pct" data-dsi="MergePctB">50%</span>
+            <img class="dsi-merge-thumb" data-dsi="MergeThumbB" alt="2번째 얼굴">
+            <button type="button" class="dsi-merge-arrow" data-dsi="MergeRight" aria-label="오른쪽 얼굴 비중 늘리기">▶</button>
+          </div>
+        </div>
+
+        <div class="dsi-cam-tabs dsi-cam-shootbar" data-dsi="ShootBar">
+          <button type="button" class="dsi-tab dsi-tab-quit" data-dsi="BackToSelect">그만두기</button>
+          <button type="button" class="dsi-tab dsi-tab-capture" data-dsi="Shutter"><svg class="dsi-px" viewBox="0 0 22 18" aria-hidden="true"><path d="M7 0h8v1h-8zM6 1h10v1h-10zM5 2h11v1h-11zM2 3h19v1h-19zM0 4h21v1h-21zM0 5h9v1h-9zM13 5h9v1h-9zM0 6h7v1h-7zM14 6h8v1h-8zM0 7h7v1h-7zM15 7h7v1h-7zM0 8h7v1h-7zM15 8h7v1h-7zM0 9h7v1h-7zM15 9h7v1h-7zM0 10h7v1h-7zM15 10h7v1h-7zM0 11h7v1h-7zM14 11h8v1h-8zM0 12h9v1h-9zM13 12h9v1h-9zM0 13h22v1h-22zM0 14h22v1h-22zM0 15h22v1h-22zM0 16h22v1h-22zM2 17h19v1h-19z"/></svg><span data-dsi="ShutterLabel">찍기</span></button>
+          <button type="button" class="dsi-tab dsi-tab-switch" data-dsi="Flip">전환</button>
+        </div>
+
+        <div class="dsi-cam-tabs dsi-cam-reviewbar" data-dsi="ReviewBar">
+          <button type="button" class="dsi-tab dsi-tab-quit" data-dsi="Retake">다시 찍기</button>
+          <button type="button" class="dsi-tab" data-dsi="Decorate">꾸미기</button>
+          <button type="button" class="dsi-tab dsi-only-pictochat" data-dsi="Attach">첨부</button>
+          <button type="button" class="dsi-tab dsi-only-pictochat" data-dsi="SendNow">보내기</button>
+          <button type="button" class="dsi-tab dsi-only-standalone" data-dsi="SavePhoto">저장</button>
+          <button type="button" class="dsi-tab dsi-tab-album dsi-only-standalone" data-dsi="ReviewAlbum">앨범</button>
+        </div>
+
+        <div class="dsi-cam-album-ui" data-dsi="AlbumUI" hidden>
+          <div class="dsi-album-head">
+            <span class="dsi-album-count" data-dsi="AlbumCount">0장</span>
+            <button type="button" class="dsi-album-import" data-dsi="AlbumImport">기기에서 열기</button>
+          </div>
+          <div class="dsi-album-strip" data-dsi="AlbumStrip"></div>
+          <div class="dsi-album-empty" data-dsi="AlbumEmpty" hidden>아직 저장된 사진이 없습니다.
+카메라로 사진을 찍어 보세요!</div>
+          <div class="dsi-cam-tabs dsi-cam-albumbar">
+            <button type="button" class="dsi-tab dsi-tab-quit" data-dsi="AlbumBack">돌아가기</button>
+            <button type="button" class="dsi-tab" data-dsi="AlbumEdit">꾸미기</button>
+            <button type="button" class="dsi-tab" data-dsi="AlbumDownload">다운로드</button>
+            <button type="button" class="dsi-tab" data-dsi="AlbumDelete">삭제</button>
+          </div>
+        </div>
+
+        <input type="file" data-dsi="FileInput" accept="image/*" hidden>
+        <input type="file" data-dsi="NativeCapture" accept="image/*" capture="environment" hidden>
+      </div>
+    </template>
 
     <section class="window" id="win-guest" data-app="guest" style="--w:720px;--h:640px" hidden>
       <header class="titlebar"><span class="tb-icon ico-guest"></span><span class="tb-title">방명록</span>
@@ -819,32 +1149,39 @@
   <div class="pz-line" id="pzLine"><div class="pz-track"><div class="pz-rope" aria-hidden="true"></div><div class="pz-clips" id="pzClips"></div></div></div>
   <div class="pz-world" id="pzWorld"></div>
   <header class="pz-top">
-    <span class="pz-ico" aria-hidden="true"></span>
-    <h2>광장</h2>
-    <span class="pz-count" id="pzCount"></span>
-    <button type="button" class="pz-bgm-btn" id="pzBgmBtn" title="광장 BGM 켜기/끄기" aria-label="광장 BGM 켜기/끄기">🔊 BGM</button>
-    <button type="button" class="pz-close" id="pzClose" aria-label="광장 닫기"></button>
+    <button type="button" class="pz-pill pz-me" id="pzMeBtn" title="내 Mii" aria-label="내 Mii">
+      <span class="pz-me-avatar" id="pzMeAvatar" aria-hidden="true"></span>
+      <span class="pz-me-name" id="pzMeName">광장</span>
+      <span class="pz-count" id="pzCount"></span>
+    </button>
+    <div class="pz-pill pz-status">
+      <time class="pz-clock" id="pzClock"></time>
+      <span class="pz-track-name" id="pzBgmTrack"></span>
+      <button type="button" class="pz-bgm-btn" id="pzBgmBtn" title="광장 BGM 켜기/끄기" aria-label="광장 BGM 켜기/끄기"></button>
+      <button type="button" class="pz-close" id="pzClose" title="닫기" aria-label="광장 닫기"></button>
+    </div>
   </header>
   <nav class="pz-hud" aria-label="광장 동작">
-    <button type="button" class="pz-hud-btn" id="pzWhistle" title="호루라기로 Mii 줄 세우기">🎺 호루라기</button>
-    <button type="button" class="pz-hud-btn on" id="pzScatter" title="자유롭게 산책하기">🚶 자유 산책</button>
-    <button type="button" class="pz-hud-btn" id="pzEditMii" title="내 Mii 꾸미기">✨ 꾸미기</button>
+    <button type="button" class="pz-hud-btn" id="pzWhistle" title="호루라기" aria-label="호루라기로 Mii 줄 세우기"><i class="pz-orb"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 10h16.5l7-3.2v7.1l-4.2 1.3A8.6 8.6 0 1 1 7.6 14.6H4z" fill="currentColor"/><circle cx="15" cy="18.6" r="3.4" fill="#eef2f1"/><path d="M9.5 3.4v3.4M14.5 2.4v4.4M19.2 3.4l-.6 3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></i><span>호루라기</span></button>
+    <button type="button" class="pz-hud-btn on" id="pzScatter" title="자유 산책" aria-label="자유롭게 산책하기"><i class="pz-orb"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="17.2" cy="6" r="3.6" fill="currentColor"/><path d="M16.4 11.6 13.6 19l4.8 3.6 1.2 6.4M13.8 19.4 11 24.2 6.8 27M15.6 12l-5.2 2.6-1.6 4.6M17.8 12.4l2.4 4.2 4.6 1.4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><span>자유 산책</span></button>
+    <button type="button" class="pz-hud-btn" id="pzEditMii" title="Mii 스튜디오" aria-label="Mii 스튜디오에서 내 Mii 꾸미기"><i class="pz-orb"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3.4c-6.4 0-10.2 4.4-10.2 10.2C5.800 20.200 11 25 16 28.600 21 25 26.200 20.200 26.200 13.600 26.200 7.800 22.400 3.400 16 3.400z" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="12.200" cy="13.400" r="1.900" fill="currentColor"/><circle cx="19.800" cy="13.400" r="1.900" fill="currentColor"/><path d="M11.800 18.400c2.200 2.300 6.200 2.300 8.400 0" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/></svg></i><span>Mii 스튜디오</span></button>
   </nav>
+  <button type="button" class="pz-back" id="pzBackBtn" title="나가기" aria-label="광장 나가기"><svg viewBox="0 0 48 44" aria-hidden="true"><path d="M7 2h34a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm1 6v20h32V8z" fill="#7d8081" fill-rule="evenodd"/><path d="M8 8h32L8 24z" fill="#fff" opacity=".7"/><path d="M12 25.500 24.500 14v6.600H29c7 0 11 4.400 11 11.400 0 3-.6 5.600-1.800 8-1.200-6-3.800-8.800-9.200-8.800h-4.500V37z" fill="#12cdbd" stroke="#fff" stroke-width="2.600" stroke-linejoin="round" paint-order="stroke"/></svg><span>나가기</span></button>
   <section class="mii-maker pz-mii-modal wiiu-maker" id="miiMaker" hidden>
     <div class="wiiu-top-bar">
       <nav class="wiiu-tabs" id="miiCatTabs" role="tablist" aria-label="Mii 부위 선택"></nav>
       <div class="wiiu-top-corner">
-        <button type="button" class="wiiu-corner-ico" id="miiRandomBtn" title="랜덤 Mii" aria-label="랜덤 Mii">🎲</button>
-        <button type="button" class="wiiu-corner-ico wiiu-corner-x" id="miiCloseBtn" title="닫기" aria-label="Mii 꾸미기 닫기">✕</button>
+        <button type="button" class="wiiu-corner-ico" id="miiRandomBtn" title="랜덤 Mii" aria-label="랜덤 Mii"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h16a5 5 0 0 1 5 5v16a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5z" fill="currentColor"/><g fill="#fff"><circle cx="10" cy="10" r="2.700"/><circle cx="22" cy="10" r="2.700"/><circle cx="16" cy="16" r="2.700"/><circle cx="10" cy="22" r="2.700"/><circle cx="22" cy="22" r="2.700"/></g></svg></button>
+        <button type="button" class="wiiu-corner-ico wiiu-corner-x" id="miiCloseBtn" title="닫기" aria-label="Mii 꾸미기 닫기"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8l16 16M24 8 8 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button>
       </div>
     </div>
     <div class="wiiu-canvas">
       <div class="wiiu-stage-col">
         <div class="mii-stage wiiu-stage" id="miiPreview" aria-label="내 Mii 미리보기"></div>
         <div class="wiiu-turn-bar">
-          <button type="button" class="wiiu-turn-btn" id="miiTurnLeft" title="왼쪽으로 돌리기" aria-label="왼쪽으로 돌리기">◀</button>
+          <button type="button" class="wiiu-turn-btn" id="miiTurnLeft" title="왼쪽으로 돌리기" aria-label="왼쪽으로 돌리기"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 3v14L3.500 10z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
           <button type="button" class="wiiu-turn-btn wiiu-turn-reset" id="miiTurnReset" title="정면 보기">정면</button>
-          <button type="button" class="wiiu-turn-btn" id="miiTurnRight" title="오른쪽으로 돌리기" aria-label="오른쪽으로 돌리기">▶</button>
+          <button type="button" class="wiiu-turn-btn" id="miiTurnRight" title="오른쪽으로 돌리기" aria-label="오른쪽으로 돌리기"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3v14l11.500-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
         </div>
       </div>
       <div class="wiiu-center">
@@ -857,15 +1194,21 @@
       </div>
     </div>
     <footer class="wiiu-foot">
-      <button type="button" class="wiiu-corner-btn wiiu-corner-left" id="miiCancelBtn"><span class="wiiu-c-ico">↩</span><span>취소</span></button>
-      <span class="wiiu-cat-pill" id="miiCatTitle">얼굴</span>
-      <button type="button" class="wiiu-corner-btn wiiu-corner-right" id="miiSaveBtn"><span class="wiiu-c-ico">➜</span><span>저장</span></button>
+      <button type="button" class="wiiu-corner-btn wiiu-corner-left" id="miiCancelBtn"><svg class="wiiu-c-ico" viewBox="0 0 34 28" aria-hidden="true"><path d="M13.500 1.500 2 10l11.500 8.500v-5.300h7.800a4.600 4.600 0 0 1 0 9.200H15V27h6.300a9.300 9.300 0 0 0 0-18.600h-7.800z" fill="currentColor"/></svg><span>취소</span></button>
+      <span class="wiiu-cat-pill" id="miiCatTitle" aria-live="polite">얼굴</span>
+      <button type="button" class="wiiu-corner-btn wiiu-corner-right" id="miiSaveBtn"><svg class="wiiu-c-ico" viewBox="0 0 34 28" aria-hidden="true"><path d="M3 14h24M18 4.500 27.500 14 18 23.500" fill="none" stroke="currentColor" stroke-width="5.200" stroke-linecap="square" stroke-linejoin="miter"/></svg><span>저장</span></button>
     </footer>
   </section>
-  <div class="pz-card" id="pzCard" hidden>
-    <button type="button" class="pz-photo" id="pzPhoto" aria-label="사진 열기"><img id="pzImg" alt=""></button>
-    <div class="pz-meta"><b id="pzName"></b><small id="pzDate"></small><p id="pzText"></p></div>
-    <button type="button" class="pz-close pz-card-x" id="pzCardClose" aria-label="카드 닫기"></button>
+  <div class="pz-card" id="pzCard" role="dialog" aria-labelledby="pzName" hidden>
+    <div class="pz-card-head"><b id="pzName"></b><small id="pzDate"></small><button type="button" class="pz-close pz-card-x" id="pzCardClose" title="닫기" aria-label="카드 닫기"></button></div>
+    <div class="pz-card-main">
+      <button type="button" class="pz-photo" id="pzPhoto" aria-label="사진 열기"><img id="pzImg" alt=""></button>
+      <div class="pz-meta">
+        <div class="pz-card-draw" id="pzCardDraw" hidden><img id="pzCardDrawImg" alt="손그림"></div>
+        <span class="pz-card-mood" id="pzCardMood"></span>
+        <p id="pzText"></p>
+      </div>
+    </div>
   </div>
 </div>
 

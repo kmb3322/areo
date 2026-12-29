@@ -1,6 +1,11 @@
-// Windows Media Player 11 (Windows Vista era) — Project Video Player + YouTube Search & Embed + Visualizer
+// Media Player 9 × Frutiger Aero Wave — Session Media Player + YouTube Search & Embed
 import { sfx } from './sfx.js';
-import { createYouTubePlayer, extractYouTubeId } from './youtube.js';
+import { createYouTubePlayer, extractYouTubeId, YT_STATE } from './youtube.js';
+
+function playClick() {
+  // A blocked audio context should never prevent the control from working.
+  try { sfx.click(); } catch {}
+}
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = sec => {
@@ -9,13 +14,38 @@ const fmtTime = sec => {
   return `${m}:${String(s).padStart(2, '0')}`;
 };
 
+function syncRangeFill(input) {
+  const min = Number(input.min || 0), max = Number(input.max || 100);
+  const pct = max > min ? (Number(input.value) - min) * 100 / (max - min) : 0;
+  input.style.setProperty('--pct', pct + '%');
+}
+
+const THEMES = [
+  { id: 'aqua', label: 'Aqua' },
+  { id: 'emerald', label: 'Vista Emerald' },
+  { id: 'sapphire', label: 'Deep Sapphire' },
+  { id: 'amethyst', label: 'Y2K Amethyst' },
+  { id: 'pearl', label: 'Silver Pearl' },
+];
+const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
+const EQ_PRESETS = {
+  flat: [0, 0, 0, 0, 0],
+  bass: [7, 4, 0, 1, 2],
+  aqua: [-1, 3, 5, 4, 3],
+  club: [4, 2, 4, 3, 1],
+  acoustic: [3, 1, 2, 4, 3],
+};
+const PLAY_MODES = ['off', 'repeat-all', 'repeat-one', 'shuffle'];
+const MODE_LABELS = { off: 'Off', 'repeat-all': 'Repeat All', 'repeat-one': 'Repeat One', shuffle: 'Shuffle' };
+const PRESET_LABELS = { flat: 'Flat', bass: 'Bass Boost', aqua: 'Aqua Pop', club: 'Club', acoustic: 'Acoustic' };
+
 export function createWMP({ root, toast }) {
   const navBtns = [...root.querySelectorAll('.wmp-nav-btn')];
   const panes = [...root.querySelectorAll('.wmp-pane')];
   const video = root.querySelector('#wmpVideo');
   const ytFrame = root.querySelector('#wmpYt');
-  const vizCanvas = root.querySelector('#wmpViz');
   const stageOverlay = root.querySelector('#wmpIdle');
+  const stageStatus = root.querySelector('#wmpStageStatus');
   const nowTitle = root.querySelector('#wmpNowTitle');
   const nowSub = root.querySelector('#wmpNowSub');
   const playBtn = root.querySelector('#wmpPlay');
@@ -26,7 +56,20 @@ export function createWMP({ root, toast }) {
   const vol = root.querySelector('#wmpVol');
   const muteBtn = root.querySelector('#wmpMute');
   const timeEl = root.querySelector('#wmpTime');
-  const vizBtn = root.querySelector('#wmpVizBtn');
+  const themeSwatches = [...root.querySelectorAll('#wmpThemeBar .wmp-swatch[data-theme]')];
+  const screenEl = root.querySelector('.wmp-screen');
+  const fullBtn = root.querySelector('#wmpFullBtn');
+  const compactBtn = root.querySelector('#wmpCompactBtn');
+  const eqBtn = root.querySelector('#wmpEqBtn');
+  const enh = root.querySelector('#wmpEnh');
+  const eqToggle = root.querySelector('#wmpEqToggle');
+  const eqPreset = root.querySelector('#wmpEqPreset');
+  const eqBands = [...root.querySelectorAll('.wmp-eq-band[data-band]')];
+  const speedBtns = [...root.querySelectorAll('#wmpSpeedGroup button[data-rate], #wmpShelfSpeedGroup button[data-rate]')];
+  const shelfEq = root.querySelector('#wmpShelfEq');
+  const shelfPreset = root.querySelector('#wmpShelfPreset');
+  const playModeBtn = root.querySelector('#wmpPlayModeBtn');
+  const enhMode = root.querySelector('#wmpEnhMode');
   const localListEl = root.querySelector('#wmpLocalList');
   const uploadBtn = root.querySelector('#wmpUploadBtn');
   const uploadInput = root.querySelector('#wmpFileInput');
@@ -35,88 +78,303 @@ export function createWMP({ root, toast }) {
   const ytResultsEl = root.querySelector('#wmpYtResults');
   const ytChips = root.querySelector('#wmpYtChips');
 
-  let localVideos = [];
-  let curLocalIdx = -1;
-  let mode = 'idle'; // 'local' | 'youtube' | 'idle'
-  let vizOn = false;
-  let vizRaf = 0;
-  let searchRequest = 0, libraryRequest = 0;
-  let youtubePlaying = false;
+  const body = root.querySelector('.wmp-body');
+  const rail = root.querySelector('#wmpRailHandle');
+  const playlist = root.querySelector('#wmpPlaylist');
+  const playlistToggle = root.querySelector('#wmpPlaylistToggle');
+  const playlistArt = root.querySelector('#wmpPlaylistArt');
+  const playlistList = root.querySelector('#wmpPlaylistList');
+  const totalTime = root.querySelector('#wmpTotalTime');
+  const paneTitle = root.querySelector('#wmpActivePaneTitle');
+  const led = root.querySelector('#wmpLedDot');
+
+  const localFiles = [];
+  let sessionSeq = 0, activeItem = null;
+  const allItems = () => localFiles;
+  let mode = 'idle';
+  let playMode = 'off', currentRate = 1;
+  let searchRequest = 0;
+  let youtubePlaying = false, curYtTitle = '';
   const player = createYouTubePlayer(ytFrame, state => {
-    if (mode === 'youtube' && (state === 0 || state === 1 || state === 2)) {
-      youtubePlaying = state === 1;
-      playBtn.classList.toggle('playing', youtubePlaying);
-    }
+    if (mode !== 'youtube') return;
+    youtubePlaying = state === YT_STATE.PLAYING;
+    syncPlayback();
   });
 
+  function syncPlayback() {
+    const playing = mode === 'local' ? !video.paused && !video.ended :
+      mode === 'youtube' && youtubePlaying;
+    playBtn.classList.toggle('playing', playing);
+    led?.classList.toggle('on', playing);
+  }
+
+  function syncStageStatus() {
+    if (!stageStatus) return;
+    const parts = [];
+    if (eqEnabled && currentPreset !== 'flat') {
+      parts.push('EQ: ' + PRESET_LABELS[currentPreset]);
+    } else if (!eqEnabled) {
+      parts.push('EQ: Off');
+    }
+    if (currentRate !== 1) parts.push(`${currentRate}x`);
+    if (playMode !== 'off') parts.push(MODE_LABELS[playMode]);
+    stageStatus.textContent = parts.length ? parts.join(' · ') : 'Ready';
+  }
+
+  function setPressed(btn, pressed, className = 'on') {
+    btn?.classList.toggle(className, pressed);
+    btn?.setAttribute('aria-pressed', String(pressed));
+  }
+
+  function setButtonLabel(btn, label) {
+    if (!btn) return;
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
+
+  function applyTheme(id) {
+    const theme = THEMES.find(theme => theme.id === id) || THEMES[0];
+    root.dataset.theme = theme.id;
+    themeSwatches.forEach(btn => setPressed(btn, btn.dataset.theme === theme.id));
+    return theme;
+  }
+  themeSwatches.forEach(btn => btn.addEventListener('click', () => {
+    playClick();
+    const theme = applyTheme(btn.dataset.theme);
+    try { localStorage.setItem('aero.wmpTheme', theme.id); } catch {}
+    toast('Theme: ' + theme.label);
+  }));
+
+  function exitFullscreen() {
+    if (screenEl && document.fullscreenElement === screenEl) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+  fullBtn?.addEventListener('click', () => {
+    playClick();
+    if (document.fullscreenElement === screenEl) exitFullscreen();
+    else if (screenEl?.requestFullscreen) {
+      screenEl.requestFullscreen().catch(() => toast('Fullscreen unavailable'));
+    } else toast('Fullscreen unavailable');
+  });
+  document.addEventListener('fullscreenchange', () => {
+    setPressed(fullBtn, document.fullscreenElement === screenEl, 'is-full');
+  });
+
+  function setCompact(compact) {
+    root.classList.toggle('wmp-compact', compact);
+    setPressed(compactBtn, compact);
+  }
+  compactBtn?.addEventListener('click', () => {
+    playClick();
+    setCompact(!root.classList.contains('wmp-compact'));
+  });
+  root.querySelector('#wmpCompactExit')?.addEventListener('click', () => {
+    playClick();
+    setCompact(false);
+  });
+
+  function syncPanels() {
+    const expanded = !body?.classList.contains('playlist-collapsed');
+    rail?.setAttribute('aria-expanded', String(!body?.classList.contains('rail-collapsed')));
+    playlistToggle?.setAttribute('aria-pressed', String(expanded));
+    playlist?.setAttribute('aria-hidden', String(!expanded));
+  }
+  rail?.addEventListener('click', () => {
+    playClick();
+    body?.classList.toggle('rail-collapsed');
+    syncPanels();
+  });
+  playlistToggle?.addEventListener('click', () => {
+    playClick();
+    if (root.classList.contains('wmp-compact')) return setCompact(false);
+    body?.classList.toggle('playlist-collapsed');
+    syncPanels();
+  });
+
+  const paneNames = { now: 'Now Playing', library: 'Media Library', youtube: 'Media Guide' };
   function switchPane(name) {
-    sfx.click();
+    playClick();
     navBtns.forEach(b => b.classList.toggle('on', b.dataset.pane === name));
     panes.forEach(p => { p.hidden = p.dataset.pane !== name; });
+    if (paneTitle) paneTitle.textContent = paneNames[name];
   }
   navBtns.forEach(b => b.addEventListener('click', () => switchPane(b.dataset.pane)));
 
-  // Vista WMP 11 "Alchemy / Aqua Energy" Visualizer
-  const vctx = vizCanvas?.getContext('2d');
-  function drawViz(t) {
-    if (!vizOn || !vctx) return;
-    vizRaf = requestAnimationFrame(drawViz);
-    const w = vizCanvas.width = vizCanvas.clientWidth || 640;
-    const h = vizCanvas.height = vizCanvas.clientHeight || 360;
-    vctx.fillStyle = 'rgba(3, 12, 26, 0.24)';
-    vctx.fillRect(0, 0, w, h);
-    const time = t * 0.0014;
-    // WMP Alchemy glowing ribbons
-    for (let k = 0; k < 5; k++) {
-      vctx.beginPath();
-      for (let x = 0; x <= w; x += 10) {
-        const u = x / w;
-        const y = h * 0.5
-          + Math.sin(u * 7 + time * (1.2 + k * 0.25) + k) * (h * 0.16)
-          + Math.cos(u * 13 - time * 1.8 + k * 2) * (h * 0.08);
-        x === 0 ? vctx.moveTo(x, y) : vctx.lineTo(x, y);
+  function setEnhancements(open) {
+    if (!enh) return;
+    enh.hidden = !open;
+    setPressed(eqBtn, open);
+  }
+  eqBtn?.addEventListener('click', () => {
+    playClick();
+    setEnhancements(enh?.hidden);
+  });
+  root.querySelector('#wmpEnhClose')?.addEventListener('click', () => {
+    playClick();
+    setEnhancements(false);
+  });
+
+  let audioCtx = null, filters = [], eqEnabled = true;
+  let currentPreset = 'flat';
+  const gains = [...EQ_PRESETS[currentPreset]];
+  function applyGains() {
+    filters.forEach((filter, i) => {
+      filter.gain.value = eqEnabled ? gains[i] : 0;
+    });
+  }
+
+  function ensureAudio() {
+    try {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        audioCtx = new AudioContext();
+        const bands = EQ_FREQUENCIES.map((hz, i) => {
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = i === 0 ? 'lowshelf' : i === 4 ? 'highshelf' : 'peaking';
+          filter.frequency.value = hz;
+          if (filter.type === 'peaking') filter.Q.value = 1.1;
+          return filter;
+        });
+        // Build the chain before redirecting the media element's native output.
+        bands.forEach((filter, i) => filter.connect(bands[i + 1] || audioCtx.destination));
+        audioCtx.createMediaElementSource(video).connect(bands[0]);
+        filters = bands;
+        applyGains();
       }
-      vctx.strokeStyle = `hsla(${192 + k * 14}, 95%, ${58 + k * 6}%, 0.65)`;
-      vctx.lineWidth = 2.4;
-      vctx.stroke();
-    }
-    // Classic WMP Bars along bottom
-    const bars = 28, bw = w / bars;
-    for (let i = 0; i < bars; i++) {
-      const amp = (Math.sin(time * 4.2 + i * 0.65) * 0.5 + 0.5) * (Math.cos(time * 2.1 - i * 0.3) * 0.4 + 0.6);
-      const bh = 12 + amp * h * 0.26;
-      const g = vctx.createLinearGradient(0, h - bh, 0, h);
-      g.addColorStop(0, '#c2f4ff');
-      g.addColorStop(0.45, '#34a8ff');
-      g.addColorStop(1, '#0c4fa8');
-      vctx.fillStyle = g;
-      vctx.fillRect(i * bw + 3, h - bh, Math.max(4, bw - 6), bh);
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    } catch {
+      // Local playback can still use native audio when Web Audio is unavailable.
     }
   }
-  function setViz(on) {
-    vizOn = !!on;
-    vizCanvas.hidden = !vizOn;
-    vizBtn?.classList.toggle('on', vizOn);
-    cancelAnimationFrame(vizRaf);
-    if (vizOn) vizRaf = requestAnimationFrame(drawViz);
+
+  function syncEq() {
+    if (eqToggle) eqToggle.textContent = eqEnabled ? 'EQ On' : 'EQ Off';
+    setPressed(eqToggle, eqEnabled);
+    setPressed(shelfEq, eqEnabled);
+    if (shelfEq) shelfEq.title = eqEnabled ? 'Equalizer: On' : 'Equalizer: Off';
+    if (eqPreset) eqPreset.value = currentPreset;
+    if (shelfPreset) shelfPreset.value = currentPreset;
+    eqBands.forEach(input => {
+      input.value = gains[input.dataset.band];
+      syncRangeFill(input);
+    });
+    applyGains();
+    syncStageStatus();
   }
-  vizBtn?.addEventListener('click', () => { sfx.click(); setViz(!vizOn); });
+  function toggleEq() {
+    playClick();
+    ensureAudio();
+    eqEnabled = !eqEnabled;
+    syncEq();
+  }
+  eqToggle?.addEventListener('click', toggleEq);
+  shelfEq?.addEventListener('click', toggleEq);
+
+  function changePreset(event) {
+    const value = event.currentTarget.value;
+    const preset = EQ_PRESETS[value];
+    if (!preset) return;
+    ensureAudio();
+    currentPreset = value;
+    if (value !== 'flat') eqEnabled = true;
+    preset.forEach((gain, i) => { gains[i] = gain; });
+    syncEq();
+  }
+  eqPreset?.addEventListener('change', changePreset);
+  shelfPreset?.addEventListener('change', changePreset);
+  eqBands.forEach(input => input.addEventListener('input', () => {
+    ensureAudio();
+    gains[input.dataset.band] = Number(input.value);
+    syncRangeFill(input);
+    applyGains();
+    syncStageStatus();
+  }));
+
+  function syncSpeed() {
+    video.playbackRate = currentRate;
+    speedBtns.forEach(btn => setPressed(btn, parseFloat(btn.dataset.rate) === currentRate));
+    syncStageStatus();
+  }
+  speedBtns.forEach(btn => btn.addEventListener('click', () => {
+    playClick();
+    currentRate = parseFloat(btn.dataset.rate) || 1;
+    syncSpeed();
+  }));
+
+  function syncPlayMode() {
+    const label = MODE_LABELS[playMode];
+    if (playModeBtn) playModeBtn.dataset.mode = playMode;
+    setButtonLabel(playModeBtn, 'Playback Mode: ' + label);
+    if (enhMode) enhMode.textContent = 'Mode: ' + label;
+    setPressed(playModeBtn, playMode !== 'off');
+    setPressed(enhMode, playMode !== 'off');
+    syncStageStatus();
+  }
+  function cyclePlayMode() {
+    playClick();
+    playMode = PLAY_MODES[(PLAY_MODES.indexOf(playMode) + 1) % PLAY_MODES.length];
+    syncPlayMode();
+    toast('Playback Mode: ' + MODE_LABELS[playMode]);
+  }
+  playModeBtn?.addEventListener('click', cyclePlayMode);
+  enhMode?.addEventListener('click', cyclePlayMode);
+
+  function renderPlaylist(items) {
+    const yt = mode === 'youtube';
+    if (playlistList) {
+      const youtubeRow = yt ? `<div class="wmp-pl-item on is-yt"><span class="wmp-pl-idx">▶</span><span class="wmp-pl-name">${esc(curYtTitle)}</span><span class="wmp-pl-dur">YT</span></div>` : '';
+      const rows = items.map((v, i) => {
+        const active = activeItem === v;
+        return `<button type="button" class="wmp-pl-item${active ? ' on' : ''}" data-i="${i}"><span class="wmp-pl-idx">${i + 1}</span><span class="wmp-pl-name">${esc(v.title)}</span><span class="wmp-pl-dur">${esc(v.duration || '')}</span></button>`;
+      });
+      if (yt) rows.splice(localFiles.length, 0, youtubeRow);
+      playlistList.innerHTML = rows.length ? rows.join('') : '<div class="wmp-pl-empty">Drop files or click Open File</div>';
+    }
+    if (totalTime) {
+      if (!items.length) {
+        totalTime.textContent = 'Total Time: 0:00';
+      } else {
+        const known = items.every(v => /^\d+:[0-5]\d$/.test(v.duration));
+        const seconds = known && items.reduce((sum, v) => {
+          const [m, s] = v.duration.split(':').map(Number);
+          return sum + m * 60 + s;
+        }, 0);
+        totalTime.textContent = known ? `Total Time: ${fmtTime(seconds)}` : `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
+      }
+    }
+    const thumb = yt ? `https://i.ytimg.com/vi/${player.videoId}/hqdefault.jpg` :
+      activeItem?.thumb;
+    playlistArt?.classList.toggle('has-art', !!thumb);
+    if (playlistArt) playlistArt.style.backgroundImage = thumb ? `url(${JSON.stringify(thumb)})` : '';
+  }
+  playlistList?.addEventListener('click', e => {
+    const el = e.target.closest('.wmp-pl-item[data-i]');
+    if (!el) return;
+    playClick();
+    playLocal(+el.dataset.i);
+  });
 
   function playLocal(idx) {
-    if (!localVideos.length) return;
-    curLocalIdx = (idx + localVideos.length) % localVideos.length;
-    const item = localVideos[curLocalIdx];
+    const items = allItems();
+    if (!items.length) return;
+    const item = items[(idx + items.length) % items.length];
+    activeItem = item;
     mode = 'local';
     player.clear();
     ytFrame.hidden = true;
-    stageOverlay.hidden = true;
-    video.hidden = false;
+    video.hidden = !!item.isAudio;
+    stageOverlay.hidden = !video.hidden;
     video.src = item.src;
+    video.playbackRate = currentRate;
+    ensureAudio();
     seek.disabled = false;
     seek.value = 0;
+    syncRangeFill(seek);
     timeEl.textContent = '0:00 / 0:00';
     video.play().catch(error => {
-      if (error.name !== 'AbortError') toast('재생 실패');
+      if (error.name !== 'AbortError') toast('Playback failed');
     });
     nowTitle.textContent = item.title;
     nowSub.textContent = item.artist || '';
@@ -124,112 +382,145 @@ export function createWMP({ root, toast }) {
     switchPane('now');
   }
 
+  function releaseMedia() {
+    activeItem = null;
+    video.pause();
+    if (video.hasAttribute('src')) {
+      video.removeAttribute('src');
+      video.load();
+    }
+    video.hidden = true;
+  }
+
   function playYouTube(id, title, author) {
     mode = 'youtube';
-    video.pause();
-    video.hidden = true;
+    releaseMedia();
     stageOverlay.hidden = true;
-    setViz(false);
     ytFrame.hidden = false;
     player.load(id);
-    youtubePlaying = true;
-    nowTitle.textContent = title || 'YouTube Video';
+    youtubePlaying = false;
+    curYtTitle = title || 'YouTube Video';
+    nowTitle.textContent = curYtTitle;
     nowSub.textContent = author || 'YouTube';
-    playBtn.classList.add('playing');
+    renderLocalList();
     timeEl.textContent = 'YouTube';
     seek.value = 0;
+    syncRangeFill(seek);
     seek.disabled = true;
     switchPane('now');
   }
 
   function stopAll() {
     mode = 'idle';
-    video.pause();
-    video.currentTime = 0;
+    releaseMedia();
     player.clear();
     ytFrame.hidden = true;
-    video.hidden = true;
     stageOverlay.hidden = false;
-    playBtn.classList.remove('playing');
-    nowTitle.textContent = 'Windows Media Player';
+    syncRangeFill(vol);
+    syncPlayback();
+    nowTitle.textContent = 'Media Player';
     nowSub.textContent = '';
     timeEl.textContent = '0:00 / 0:00';
     seek.value = 0;
+    syncRangeFill(seek);
     seek.disabled = true;
     renderLocalList();
   }
 
-  async function loadLocalVideos() {
-    const request = ++libraryRequest;
-    try {
-      const r = await fetch('api/videos');
-      if (!r.ok) throw new Error('Could not load videos');
-      const items = await r.json();
-      if (request !== libraryRequest) return;
-      const activeId = localVideos[curLocalIdx]?.id;
-      localVideos = items;
-      curLocalIdx = localVideos.findIndex(item => item.id === activeId);
-      if (mode === 'local' && curLocalIdx < 0) stopAll();
-    } catch { return toast('라이브러리 로드 실패'); }
-    renderLocalList();
-  }
-
   function renderLocalList() {
-    if (!localVideos.length) {
-      localListEl.innerHTML = `<div class="wmp-empty">동영상 없음</div>`;
+    const items = allItems();
+    renderPlaylist(items);
+    if (!items.length) {
+      localListEl.innerHTML = `<div class="wmp-empty">Open or drop local audio/video files to play</div>`;
       return;
     }
-    localListEl.innerHTML = localVideos.map((v, i) => `
-      <div class="wmp-card${mode === 'local' && curLocalIdx === i ? ' on' : ''}" data-i="${i}">
+    localListEl.innerHTML = items.map((v, i) => `
+      <div class="wmp-card${activeItem === v ? ' on' : ''}" data-i="${i}">
         <div class="wmp-thumb" style="background-image:url(${esc(v.thumb || 'img/wall/t-vista.jpg')})">
-          <span class="wmp-dur">${esc(v.duration || 'VIDEO')}</span>
+          <span class="wmp-dur">${esc(v.duration || (v.isAudio ? 'AUDIO' : 'VIDEO'))}</span>
         </div>
         <div class="wmp-cmeta">
           <b>${esc(v.title)}</b>
-          <small>${v.artist ? esc(v.artist) + ' - ' : ''}${v.builtin ? '내장' : '업로드'}</small>
+          <small>${esc(v.artist)}</small>
         </div>
-        ${v.builtin ? '' : `<button type="button" class="wmp-del" data-del="${esc(v.id)}" title="삭제">×</button>`}
+        <button type="button" class="wmp-del" data-del="${esc(v.id)}" title="Remove" aria-label="Remove">×</button>
       </div>`).join('');
   }
 
-  localListEl.addEventListener('click', async e => {
+  localListEl.addEventListener('click', e => {
     const del = e.target.closest('.wmp-del');
     if (del) {
       e.stopPropagation();
       sfx.close();
-      const r = await fetch('api/videos/' + encodeURIComponent(del.dataset.del), { method: 'DELETE' }).catch(() => null);
-      if (!r?.ok) return toast('삭제 실패');
-      await loadLocalVideos();
+      const index = localFiles.findIndex(item => item.id === del.dataset.del);
+      if (index < 0) return;
+      const [item] = localFiles.splice(index, 1);
+      if (activeItem === item) stopAll();
+      else renderLocalList();
+      URL.revokeObjectURL(item.src);
       return;
     }
     const card = e.target.closest('.wmp-card');
     if (!card) return;
-    sfx.click();
+    playClick();
     playLocal(+card.dataset.i);
   });
 
-  uploadBtn?.addEventListener('click', () => { sfx.click(); uploadInput.click(); });
-  uploadInput?.addEventListener('change', async e => {
-    const f = e.target.files?.[0]; e.target.value = '';
-    if (!f) return;
-    toast('업로드 중…');
-    try {
-      const r = await fetch('api/videos', {
-        method: 'POST',
-        headers: { 'X-Title': encodeURIComponent(f.name.replace(/\.[^.]+$/, '')), 'Content-Type': 'application/octet-stream' },
-        body: f,
+  const extensions = '.mp4,.webm,.ogg,.mov,.m4v,.mp3,.wav,.m4a,.flac,.aac,.opus'.split(',');
+  const mediaType = /^(audio|video)\//i;
+  function addLocalFiles(files) {
+    const added = [];
+    for (const file of files) {
+      if (!mediaType.test(file.type) &&
+          !extensions.some(ext => file.name.toLowerCase().endsWith(ext))) continue;
+      added.push({
+        id: 'session-' + (++sessionSeq),
+        title: file.name.replace(/\.[^.]+$/, '') || file.name,
+        artist: 'Local File (Temp)',
+        src: URL.createObjectURL(file),
+        duration: '',
+        builtin: false,
+        isSession: true,
+        isAudio: /^audio\//i.test(file.type) || /\.(mp3|wav|m4a|flac|aac|opus)$/i.test(file.name),
       });
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        return toast(err.error || '업로드 실패');
-      }
-      sfx.chime();
-      const added = await r.json();
-      await loadLocalVideos();
-      const idx = localVideos.findIndex(item => item.id === added.id);
-      if (idx >= 0 && !root.hidden && !root.classList.contains('closing')) playLocal(idx);
-      toast('업로드 완료');
-    } catch { toast('업로드 실패'); }
+    }
+    if (!added.length) return;
+    localFiles.unshift(...added);
+    playLocal(0);
+    toast('Playing local file (temporary)');
+  }
+
+  uploadBtn?.addEventListener('click', () => { playClick(); uploadInput.click(); });
+  if (uploadInput) {
+    uploadInput.multiple = true;
+    uploadInput.accept = 'video/*,audio/*,' + extensions.join(',');
+    uploadInput.addEventListener('change', () => {
+      addLocalFiles(uploadInput.files);
+      uploadInput.value = '';
+    });
+  }
+
+  // The desktop opens Photos on file dragenter and uploads images on drop.
+  // Keep Photos from covering WMP while a media drag crosses the desktop.
+  document.addEventListener('dragenter', e => {
+    if (!root.hidden && e.dataTransfer && [...e.dataTransfer.items].some(item => mediaType.test(item.type))) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  for (const event of ['dragenter', 'dragover', 'drop']) {
+    root.addEventListener(event, e => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (event === 'drop') addLocalFiles(e.dataTransfer.files);
+      else e.dataTransfer.dropEffect = 'copy';
+    });
+  }
+  window.addEventListener('pagehide', () => {
+    const removed = localFiles.splice(0);
+    stopAll();
+    for (const item of removed) URL.revokeObjectURL(item.src);
   });
 
   async function doYouTubeSearch(q) {
@@ -238,11 +529,11 @@ export function createWMP({ root, toast }) {
     const request = ++searchRequest;
     const directId = extractYouTubeId(q);
     if (directId) {
-      playYouTube(directId, 'YouTube 동영상', 'YouTube');
+      playYouTube(directId, 'YouTube Video', 'YouTube');
       return;
     }
     ytQuery.value = q;
-    ytResultsEl.innerHTML = `<div class="wmp-loading">검색 중…</div>`;
+    ytResultsEl.innerHTML = `<div class="wmp-loading">Searching...</div>`;
     try {
       const r = await fetch('api/youtube/search?q=' + encodeURIComponent(q));
       if (!r.ok) throw new Error('YouTube search failed');
@@ -250,7 +541,7 @@ export function createWMP({ root, toast }) {
       if (request !== searchRequest) return;
       const list = data.items || [];
       if (!list.length) {
-        ytResultsEl.innerHTML = `<div class="wmp-empty">검색 결과 없음</div>`;
+        ytResultsEl.innerHTML = `<div class="wmp-empty">No results found</div>`;
         return;
       }
       ytResultsEl.innerHTML = list.map(v => `
@@ -265,31 +556,31 @@ export function createWMP({ root, toast }) {
           </div>
         </button>`).join('');
     } catch {
-      if (request === searchRequest) ytResultsEl.innerHTML = `<div class="wmp-empty">검색 실패</div>`;
+      if (request === searchRequest) ytResultsEl.innerHTML = `<div class="wmp-empty">Search failed</div>`;
     }
   }
 
   ytForm?.addEventListener('submit', e => {
     e.preventDefault();
-    sfx.click();
+    playClick();
     doYouTubeSearch(ytQuery.value);
   });
   ytChips?.addEventListener('click', e => {
     const b = e.target.closest('button[data-q]'); if (!b) return;
-    sfx.click();
+    playClick();
     doYouTubeSearch(b.dataset.q);
   });
   ytResultsEl?.addEventListener('click', e => {
     const b = e.target.closest('.wmp-yt-item'); if (!b) return;
-    sfx.click();
+    playClick();
     playYouTube(b.dataset.id, b.dataset.title, b.dataset.author);
   });
 
   // Transport controls
   playBtn.addEventListener('click', () => {
-    sfx.click();
+    playClick();
     if (mode === 'idle') {
-      if (localVideos.length) playLocal(0);
+      if (allItems().length) playLocal(0);
       else switchPane('youtube');
       return;
     }
@@ -297,49 +588,111 @@ export function createWMP({ root, toast }) {
       if (video.paused) video.play().catch(() => {});
       else video.pause();
     } else {
-      player.command(youtubePlaying ? 'pauseVideo' : 'playVideo');
-      youtubePlaying = !youtubePlaying;
-      playBtn.classList.toggle('playing', youtubePlaying);
+      player.toggle();
     }
   });
-  stopBtn.addEventListener('click', () => { sfx.click(); stopAll(); });
-  prevBtn.addEventListener('click', () => { sfx.click(); if (localVideos.length) playLocal(Math.max(0, curLocalIdx) - 1); });
-  nextBtn.addEventListener('click', () => { sfx.click(); if (localVideos.length) playLocal(curLocalIdx + 1); });
+  stopBtn.addEventListener('click', () => { playClick(); stopAll(); });
+  prevBtn.addEventListener('click', () => { playClick(); playLocal(Math.max(0, allItems().indexOf(activeItem)) - 1); });
+  function playNext(automatic) {
+    const items = allItems();
+    if (!items.length) return syncPlayback();
+    const curIdx = items.indexOf(activeItem);
+    if (playMode === 'shuffle' && items.length > 1) {
+      // Sample uniformly from the other tracks without retrying.
+      const skipCurrent = curIdx >= 0;
+      let nextIdx = Math.floor(Math.random() * (items.length - (skipCurrent ? 1 : 0)));
+      if (skipCurrent && nextIdx >= curIdx) nextIdx++;
+      playLocal(nextIdx);
+    } else if (automatic && playMode === 'off' && curIdx === items.length - 1) {
+      syncPlayback();
+    } else {
+      playLocal((curIdx + 1) % items.length);
+    }
+  }
+  nextBtn.addEventListener('click', () => { playClick(); playNext(false); });
 
-  video.addEventListener('play', () => { if (mode === 'local') playBtn.classList.add('playing'); });
-  video.addEventListener('pause', () => { if (mode === 'local') playBtn.classList.remove('playing'); });
+  video.addEventListener('loadedmetadata', () => {
+    video.playbackRate = currentRate;
+    if (!activeItem || !video.readyState) return;
+    video.hidden = video.videoWidth === 0;
+    activeItem.isAudio = video.hidden;
+    stageOverlay.hidden = !video.hidden;
+    captureDuration();
+  });
+  function captureDuration() {
+    if (activeItem && !activeItem.duration && Number.isFinite(video.duration)) {
+      activeItem.duration = fmtTime(video.duration);
+      renderLocalList();
+    }
+  }
+  video.addEventListener('durationchange', captureDuration);
+  video.addEventListener('play', () => {
+    if (audioCtx?.state === 'suspended') ensureAudio();
+    syncPlayback();
+  });
+  video.addEventListener('pause', syncPlayback);
   video.addEventListener('ended', () => {
     if (mode !== 'local') return;
-    if (localVideos.length > 1) playLocal(curLocalIdx + 1);
-    else playBtn.classList.remove('playing');
+    if (playMode === 'repeat-one') {
+      video.currentTime = 0;
+      video.play().catch(() => {});
+    } else playNext(true);
   });
   video.addEventListener('timeupdate', () => {
     if (mode !== 'local') return;
     const d = video.duration || 0, c = video.currentTime || 0;
-    seek.value = d ? Math.round((c / d) * 1000) : 0;
+    seek.value = d ? Math.round((c / d) * seek.max) : 0;
+    syncRangeFill(seek);
     timeEl.textContent = `${fmtTime(c)} / ${fmtTime(d)}`;
   });
   seek.addEventListener('input', () => {
-    if (mode === 'local' && video.duration) video.currentTime = (seek.value / 1000) * video.duration;
+    syncRangeFill(seek);
+    if (mode === 'local' && video.duration) video.currentTime = (seek.value / seek.max) * video.duration;
   });
   vol.addEventListener('input', () => {
     video.volume = vol.value / 100;
     video.muted = video.volume === 0;
-    player.command('setVolume', Number(vol.value));
-    player.command(video.muted ? 'mute' : 'unMute');
+    player.setVolume(Number(vol.value));
+    if (video.muted) player.mute();
+    else player.unMute();
+    syncRangeFill(vol);
     muteBtn.classList.toggle('muted', video.muted);
   });
   muteBtn.addEventListener('click', () => {
-    sfx.click();
+    playClick();
     video.muted = !video.muted;
-    player.command(video.muted ? 'mute' : 'unMute');
+    if (video.muted) player.mute();
+    else player.unMute();
+    syncRangeFill(vol);
     muteBtn.classList.toggle('muted', video.muted);
   });
 
-  loadLocalVideos();
+  let savedTheme;
+  try { savedTheme = localStorage.getItem('aero.wmpTheme'); } catch {}
+  applyTheme(savedTheme);
+  setPressed(fullBtn, document.fullscreenElement === screenEl, 'is-full');
+  setPressed(compactBtn, root.classList.contains('wmp-compact'));
+  setPressed(eqBtn, !!enh && !enh.hidden);
+  syncEq();
+  syncSpeed();
+  syncPlayMode();
+  syncPanels();
+  stageOverlay.hidden = false;
+  if (paneTitle) paneTitle.textContent = paneNames[panes.find(p => !p.hidden)?.dataset.pane || 'now'];
+  seek.value = 0;
+  seek.disabled = true;
+  syncRangeFill(seek);
+  syncRangeFill(vol);
+  video.volume = vol.value / 100;
+  player.setVolume(Number(vol.value));
+  renderLocalList();
 
   return {
-    open() { loadLocalVideos(); },
-    close() { stopAll(); setViz(false); },
+    open() { renderLocalList(); },
+    close() {
+      exitFullscreen();
+      stopAll();
+      setCompact(false);
+    },
   };
 }

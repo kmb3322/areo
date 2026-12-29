@@ -35,6 +35,7 @@ img { -webkit-user-drag: none; }
 .ico-safari { background-image: url(../img/icons/orig/aqua-safari.png); }
 .ico-ie6    { background-image: url(../img/icons/orig/ie7.png); }
 .ico-pictochat { background-image: url(../img/icons/orig/nds-pictochat-icon.png); }
+.ico-dsicam    { background-image: url(../img/icons/orig/ios6-camera.png); }
 .ico-spotify { background-image: url(../img/icons/orig/spotify-green.png); }
 .ico-youtube { background-image: url(../img/icons/orig/ios3-youtube.png); }
 [class*="ico-"] { background-size: contain; background-repeat: no-repeat; background-position: center; }
@@ -3602,197 +3603,146 @@ body.covered .bubbles, body.covered .xmb { visibility: hidden; }
 }
 .pz-mii-modal[hidden] { display: none; }
 
+/* 427x240 console layout at 2x: ribbon 36 high, tiles 50x37 in 3 columns, swatches 28x26 in 2, corner pads 70x37 */
 .wiiu-maker {
-  position: relative;
-  border-radius: 18px;
-  border: 2.5px solid #ffffff;
-  /* Signature Wii U Mii Maker spring lime → soft yellow wave → pure white floor */
-  background:
-    radial-gradient(ellipse 115% 42% at 50% 106%, #ffffff 0%, #ffffff 68%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(175deg, #98f28c 0%, #c8faaa 28%, #f1fdbc 56%, #f8fded 76%, #ffffff 100%);
-  box-shadow:
-    0 0 0 1.5px rgba(72, 168, 28, .45),
-    0 22px 52px rgba(14, 56, 32, .38);
-  color: #1f2b1c;
+  position: absolute; width: min(860px, calc(100vw - 16px)); height: min(484px, calc(100dvh - 24px)); max-height: none;
+  border: 0; border-radius: 14px; color: #23282a; background: #9ef28c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' x2='1' y2='.3'%3E%3Cstop stop-color='%237cf08c'/%3E%3Cstop offset='.4' stop-color='%239ef28c'/%3E%3Cstop offset='1' stop-color='%23b4fb9c'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' x2='1'%3E%3Cstop stop-color='%239cf39a'/%3E%3Cstop offset='.4' stop-color='%23d6fca4'/%3E%3Cstop offset='1' stop-color='%23cdfdb4'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' x2='1'%3E%3Cstop stop-color='%23c4f4c6'/%3E%3Cstop offset='.35' stop-color='%23f1fdc4'/%3E%3Cstop offset='.72' stop-color='%23f3fbb4'/%3E%3Cstop offset='1' stop-color='%23dcfeb4'/%3E%3C/linearGradient%3E%3ClinearGradient id='d' x1='0' x2='1'%3E%3Cstop stop-color='%23e2f5f4'/%3E%3Cstop offset='.35' stop-color='%23e6f2ff'/%3E%3Cstop offset='.75' stop-color='%23f2fae6'/%3E%3Cstop offset='1' stop-color='%23eaf6f4'/%3E%3C/linearGradient%3E%3ClinearGradient id='e' x2='0' y2='1'%3E%3Cstop stop-color='%23f5f9fb'/%3E%3Cstop offset='.5' stop-color='%23fff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 0h100v100H0z'/%3E%3Cpath fill='url(%23b)' d='M0 42Q45 40 100 14V100H0z'/%3E%3Cpath fill='url(%23c)' d='M0 57Q50 50 100 27V100H0z'/%3E%3Cpath fill='url(%23d)' d='M0 65Q45 66 100 73V100H0z'/%3E%3Cpath fill='url(%23e)' d='M0 82Q45 74 100 79V100H0z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 4px rgba(86, 128, 74, .4), 0 20px 50px rgba(40, 66, 48, .4);
 }
 
-/* Top full-bleed glossy lime-green ribbon + right white utility corner */
-.wiiu-top-bar {
-  flex: none; display: flex; align-items: stretch; gap: 6px; padding-right: 0;
-  height: 54px;
-}
+/* glossy green ribbon + separate white corner pad */
+.wiiu-top-bar { flex: none; position: relative; z-index: 2; display: flex; align-items: stretch; gap: 8px; height: 70px; padding-left: 10px; }
 .wiiu-tabs {
-  flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr));
-  border-radius: 0 0 16px 0; overflow: hidden;
-  background: linear-gradient(180deg, #9be93c 0%, #68cc1e 48%, #4eb310 52%, #64c91c 100%);
-  border-bottom: 2px solid #3c920a;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 3px 8px rgba(42, 112, 10, .25);
+  flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); overflow: hidden; border-radius: 0 0 16px 16px;
+  background: linear-gradient(180deg, #b4f452 0, #92e52c 49%, #62cc0c 50%, #57bd08 84%, #48a806 100%);
+  box-shadow: inset 0 -2px 0 rgba(40, 104, 4, .5), 0 2px 5px rgba(38, 92, 20, .42);
 }
 .wiiu-tab {
-  position: relative; display: flex; align-items: center; justify-content: center;
-  padding: 0; border: 0; border-right: 1px solid rgba(40, 108, 8, .35); cursor: pointer;
-  background: transparent; color: #ffffff;
-  box-shadow: inset 1px 0 0 rgba(255, 255, 255, .28);
-  transition: background .12s, filter .12s;
+  display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0; border: 0; cursor: pointer; color: #fff; background: none;
+  box-shadow: inset -1px 0 0 rgba(44, 112, 4, .72), inset 1px 0 0 rgba(222, 255, 160, .55);
 }
-.wiiu-tab:last-child { border-right: 0; }
-.wiiu-tab svg { width: 28px; height: 28px; display: block; filter: drop-shadow(0 1px 1px rgba(24, 78, 4, .35)); }
-.wiiu-tab:hover:not(.on) { background: rgba(255, 255, 255, .18); }
+.wiiu-tab:last-child { box-shadow: inset 1px 0 0 rgba(222, 255, 160, .55); }
+.wiiu-tab svg { width: 74%; max-width: 48px; height: auto; display: block; filter: drop-shadow(0 1px 1px rgba(38, 96, 4, .42)); }
+.wiiu-tab:hover:not(.on) { background-color: rgba(255, 255, 255, .2); }
 .wiiu-tab.on {
-  background: linear-gradient(180deg, #f3ff8e 0%, #cff846 48%, #b3e824 52%, #cbf748 100%);
-  color: #2c6d08;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -2px 4px rgba(84, 156, 12, .25);
+  color: #3d6b0c; background: linear-gradient(180deg, #f2ff9a 0, #e3ff48 48%, #b2ee1e 50%, #98e416 100%);
+  box-shadow: inset -1px 0 0 rgba(76, 132, 4, .7), inset 0 -2px 0 rgba(84, 140, 6, .4);
 }
 .wiiu-tab.on svg { filter: none; }
-
-/* Right top white rounded utility corner (matching Wii U camera tile) */
+.wiiu-tab.on svg [stroke="#4eb310"] { stroke: #cdf634; }
 .wiiu-top-corner {
-  flex: none; display: flex; align-items: center; gap: 2px; padding: 0 8px;
-  border-radius: 0 0 0 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f1f5f8 65%, #e3ebf0 100%);
-  border-left: 1.5px solid #cbd7df; border-bottom: 2px solid #bfcdd6;
-  box-shadow: inset 0 1px 0 #fff, -2px 3px 8px rgba(20, 64, 30, .14);
+  flex: none; width: 140px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 10px; border-radius: 0 0 0 16px;
+  background: linear-gradient(180deg, #e9eceb 0, #fbfcfc 45%, #fff 100%);
+  box-shadow: inset 2px -2px 0 #fff, 0 2px 5px rgba(48, 82, 48, .42);
 }
-.wiiu-corner-ico {
-  width: 34px; height: 34px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
-  display: grid; place-items: center; font-size: 16px; font-weight: 800; color: #52b81a;
-  transition: background .12s, transform .1s;
-}
-.wiiu-corner-ico:hover { background: rgba(96, 198, 28, .14); }
-.wiiu-corner-ico:active { transform: scale(.92); }
-.wiiu-corner-x { color: #5a6a74; font-size: 15px; }
-.wiiu-corner-x:hover { background: rgba(220, 56, 44, .12); color: #c82c20; }
+.wiiu-corner-ico { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; display: grid; place-items: center; cursor: pointer; background: none; color: #62c814; }
+.wiiu-corner-ico svg { width: 36px; height: 36px; display: block; }
+.wiiu-corner-ico:hover { background: #ecfad8; }
+.wiiu-corner-ico:active svg { transform: scale(.92); }
+.wiiu-corner-x { color: #71797a; }
+.wiiu-corner-x svg { width: 30px; height: 30px; }
+.wiiu-corner-x:hover { background: #edf0f0; color: #3c4445; }
 
-/* Main 3-column open Wii U studio */
-.wiiu-canvas {
-  flex: 1; min-height: 0; display: flex; align-items: center; gap: 16px;
-  padding: 14px 18px 8px; overflow-y: auto;
-}
-
-/* Left: Mii standing directly on open Wii U stage (no box frame) */
-.wiiu-stage-col {
-  flex: none; width: 176px; display: flex; flex-direction: column; align-items: center; gap: 6px;
-}
-.wiiu-stage {
-  width: 156px; height: 222px; display: flex; align-items: center; justify-content: center;
-}
-.wiiu-stage svg {
-  width: 136px; height: 214px;
-  filter: drop-shadow(0 10px 10px rgba(32, 74, 24, .22));
-}
-.wiiu-turn-bar { display: flex; align-items: center; gap: 5px; }
+/* open studio: Mii · tiles · swatches */
+.wiiu-canvas { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 64px 12px 28px; overflow: hidden auto; }
+.wiiu-stage-col { flex: none; align-self: stretch; width: 230px; display: flex; justify-content: center; }
+.wiiu-stage { width: 230px; height: 100%; display: flex; align-items: center; justify-content: center; }
+.wiiu-stage svg { width: 226px; height: 374px; max-height: 100%; filter: drop-shadow(0 6px 5px rgba(70, 92, 78, .24)); }
+.wiiu-turn-bar { position: absolute; z-index: 2; left: 194px; bottom: 14px; display: flex; align-items: center; gap: 5px; }
 .wiiu-turn-btn {
-  height: 28px; min-width: 34px; padding: 0 9px; border-radius: 999px; cursor: pointer;
-  border: 1.5px solid #c3d5c0;
-  background: linear-gradient(180deg, #ffffff 0%, #eff5ef 100%);
-  color: #365a2a; font-size: 11px; font-weight: 700;
-  box-shadow: inset 0 1px 0 #fff, 0 2px 4px rgba(30, 72, 20, .12);
+  height: 34px; min-width: 38px; padding: 0 9px; white-space: nowrap; flex: none; display: grid; place-items: center; border: 0; border-radius: 9px; cursor: pointer;
+  color: #23282a; font-size: 12.5px; font-weight: 700; background: linear-gradient(180deg, #e9ecea, #fff 55%); box-shadow: 0 0 0 1px #aab5ad, 0 2px 0 1px #c6d0c8;
 }
-.wiiu-turn-btn:hover { border-color: #6bc926; color: #266b0a; }
-.wiiu-turn-btn:active { transform: translateY(1px); }
+.wiiu-turn-btn svg { width: 15px; height: 15px; display: block; }
+.wiiu-turn-btn:hover { background: linear-gradient(180deg, #ebffaa, #ccf472); }
+.wiiu-turn-btn:active { translate: 0 1px; }
 
-/* Center: Sub-pills + White Rounded-Square Part Grid */
-.wiiu-center {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 10px;
-}
-.wiiu-subbar { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.wiiu-center { flex: 0 1 330px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.wiiu-subbar { display: flex; justify-content: center; gap: 8px; }
 .wiiu-subbar[hidden], .wiiu-color-col[hidden] { display: none; }
+/* cheek toggle: drawn like the console's face pill; the button text stays as its accessible name */
 .wiiu-pill-toggle {
-  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border-radius: 999px;
-  border: 1.5px solid #c4d1cc; cursor: pointer;
-  background: linear-gradient(180deg, #ffffff 0%, #f2f5f4 100%);
-  color: #2f3e34; font-size: 12px; font-weight: 700;
-  box-shadow: inset 0 1px 0 #fff, 0 2px 5px rgba(24, 56, 20, .1);
+  width: 104px; height: 50px; padding: 0; border: 0; border-radius: 999px; cursor: pointer; font-size: 0; color: transparent;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='16' fill='%23fff' stroke='%231c1f20' stroke-width='3.4'/%3E%3Ccircle cx='13' cy='25' r='4.2' fill='%23e8587c'/%3E%3Ccircle cx='27' cy='25' r='4.2' fill='%23e8587c'/%3E%3C/svg%3E") center / 40px no-repeat,
+    linear-gradient(180deg, #e2e6e4, #fff 55%);
+  box-shadow: 0 0 0 1px #aab5ad, 0 3px 0 #c6d0c8;
 }
-.wiiu-pill-toggle.on {
-  border-color: #79cc2c;
-  background: linear-gradient(180deg, #e7ffaa 0%, #c8f572 100%);
-  color: #235808;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 2px 6px rgba(82, 168, 24, .22);
-}
+.wiiu-pill-toggle.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='16' fill='%23fff' stroke='%231c1f20' stroke-width='3.4'/%3E%3Ccircle cx='13' cy='25' r='4.2' fill='%23e8587c'/%3E%3Ccircle cx='27' cy='25' r='4.2' fill='%23e8587c'/%3E%3C/svg%3E"), linear-gradient(180deg, #ebffaa, #ccf472); box-shadow: 0 0 0 1px #6f9c3a, 0 3px 0 #a9cf5c; }
 
-.wiiu-grid {
-  width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px;
-}
+.wiiu-grid { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 9px; }
+.wiiu-grid[hidden] { display: none; }
 .wiiu-tile {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  height: 78px; padding: 4px; border-radius: 13px; cursor: pointer;
-  border: 1.5px solid #cfd8d4;
-  background: linear-gradient(180deg, #ffffff 0%, #f7f9f8 68%, #ebefee 100%);
-  color: #2b3a30; font-size: 10.5px; font-weight: 700;
-  box-shadow: inset 0 1px 0 #fff, 0 2px 5px rgba(24, 54, 24, .1);
-  transition: transform .1s, border-color .12s, background .12s;
+  position: relative; display: grid; place-items: center; min-width: 0; height: 78px; padding: 0; border: 0; border-radius: 15px; cursor: pointer;
+  background: linear-gradient(180deg, #e3e7e5 0, #f6f8f7 38%, #fff 62%); box-shadow: 0 0 0 1px #b4beb7, inset 0 0 0 1.5px #fff, 0 3px 0 #c6d0c8;
 }
-.wiiu-tile:hover { border-color: #77cc2a; transform: translateY(-1px); }
-.wiiu-tile.on {
-  border-color: #6bc420;
-  background: linear-gradient(180deg, #ecffbd 0%, #d4f886 65%, #c1f064 100%);
-  color: #1f5406;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 0 0 2px rgba(107, 196, 32, .32), 0 3px 8px rgba(72, 152, 16, .2);
-}
-.wiiu-tile-thumb {
-  width: 52px; height: 52px; object-fit: contain; pointer-events: none;
-  filter: drop-shadow(0 1px 2px rgba(18, 48, 18, .18));
-}
-.wiiu-tile-lbl { font-size: 10px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.wiiu-tile:hover { background: linear-gradient(180deg, #f0f8dc, #fff 60%); }
+.wiiu-tile:active { translate: 0 2px; }
+.wiiu-tile.on { background: linear-gradient(180deg, #ebffaa, #ccf472); box-shadow: 0 0 0 1px #8fb84c, inset 0 0 0 1.5px rgba(255, 255, 255, .7), 0 3px 0 #a9cf5c; }
+.wiiu-tile-thumb { width: 66px; height: 66px; object-fit: contain; pointer-events: none; }
+.wiiu-tile-lbl, .wiiu-color-lbl, .wiiu-cat-pill { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
-/* Right: 2-Column Glossy Rounded-Square Color Swatches (exact Wii U style) */
-.wiiu-color-col {
-  flex: none; width: 108px; display: flex; flex-direction: column; align-items: center; gap: 7px;
-  padding: 8px 6px; border-radius: 14px;
-  background: rgba(255, 255, 255, .52); border: 1px solid rgba(255, 255, 255, .85);
-}
-.wiiu-color-lbl { font-size: 11px; font-weight: 800; color: #365c28; }
-.wiiu-swatches {
-  display: grid; grid-template-columns: repeat(2, 38px); gap: 7px; justify-content: center;
-}
+/* swatches float straight on the studio wall */
+.wiiu-color-col { flex: none; }
+.wiiu-swatches { display: grid; grid-template-columns: repeat(2, 54px); gap: 9px; justify-content: center; }
 .mii-sw {
-  width: 38px; height: 38px; padding: 0; border-radius: 8px; cursor: pointer;
-  border: 2px solid rgba(255, 255, 255, .9);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .18), inset 0 2px 3px rgba(255, 255, 255, .35), 0 2px 4px rgba(0, 0, 0, .12);
-  transition: transform .1s, box-shadow .12s;
+  position: relative; width: 54px; height: 50px; padding: 0; border: 0; border-radius: 10px; cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(92, 104, 92, .5), inset 0 0 0 1.5px rgba(255, 255, 255, .5), inset 0 14px 12px -8px rgba(255, 255, 255, .42), 0 3px 3px rgba(62, 82, 58, .3);
 }
-.mii-sw:hover { transform: scale(1.06); }
-.mii-sw.on {
-  border: 3px solid #ffffff;
-  box-shadow: 0 0 0 2.5px #5bc61c, 0 0 10px rgba(91, 198, 28, .55);
-  transform: scale(1.05);
-}
+.mii-sw:hover { filter: brightness(1.07); }
+.mii-sw.on { z-index: 1; box-shadow: inset 0 0 0 1px rgba(92, 104, 92, .5), inset 0 14px 12px -8px rgba(255, 255, 255, .42), 0 0 0 5px #fff, 0 0 0 6.5px #7fd43a, 0 0 11px 7px rgba(126, 226, 52, .7); transform: scale(.86); }
+/* 의상 has colours only: spread them over the tile area */
+.wiiu-canvas:has(> .wiiu-center > .wiiu-grid[hidden]) > .wiiu-center { display: none; }
+.wiiu-canvas:has(> .wiiu-center > .wiiu-grid[hidden]) > .wiiu-color-col { flex: 1; }
+.wiiu-canvas:has(> .wiiu-center > .wiiu-grid[hidden]) .wiiu-swatches { grid-template-columns: repeat(4, 66px); gap: 14px; }
+.wiiu-canvas:has(> .wiiu-center > .wiiu-grid[hidden]) .mii-sw { width: 66px; height: 62px; }
 
-/* Bottom Wii U Corner Buttons (white rounded corner tabs tucked into left & right edges) */
-.wiiu-foot {
-  flex: none; display: flex; align-items: flex-end; justify-content: space-between;
-  padding: 4px 0 0; min-height: 52px;
-}
-.wiiu-cat-pill {
-  margin-bottom: 12px; padding: 3px 14px; border-radius: 999px;
-  background: rgba(255, 255, 255, .82); border: 1px solid #cde0c8;
-  font-size: 11.5px; font-weight: 800; color: #346022;
-}
+/* flush corner pads, open floor between them */
+.wiiu-foot { position: absolute; inset: auto 0 0; z-index: 2; display: flex; align-items: flex-end; justify-content: space-between; pointer-events: none; }
 .wiiu-corner-btn {
-  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  min-width: 108px; height: 50px; padding: 4px 18px; cursor: pointer;
-  border: 1.5px solid #cfd9de; border-bottom: 0;
-  background: linear-gradient(180deg, #ffffff 0%, #f2f6f8 65%, #e5ecef 100%);
-  color: #1f282e; font-size: 11.5px; font-weight: 800;
-  box-shadow: inset 0 1px 0 #fff, 0 -2px 10px rgba(24, 60, 30, .12);
-  transition: background .12s, color .12s;
+  pointer-events: auto; width: 140px; height: 74px; padding: 4px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; cursor: pointer;
+  color: #0c0e0f; font-size: 15px; font-weight: 600; background: linear-gradient(180deg, #eef0f0 0, #fff 36%); box-shadow: inset 0 2px 0 #fff, 0 0 7px rgba(58, 80, 62, .42);
 }
-.wiiu-corner-left { border-left: 0; border-radius: 0 18px 0 0; }
-.wiiu-corner-right { border-right: 0; border-radius: 18px 0 0 0; }
-.wiiu-corner-btn:hover { background: linear-gradient(180deg, #ffffff 0%, #e7fada 100%); color: #206608; }
-.wiiu-corner-right:hover { border-color: #76cc28; }
-.wiiu-c-ico { font-size: 17px; line-height: 1; }
+.wiiu-corner-left { border-radius: 0 16px 0 0; }
+.wiiu-corner-right { border-radius: 16px 0 0 0; }
+.wiiu-corner-btn:hover { background: linear-gradient(180deg, #ebffaa, #fff 70%); }
+.wiiu-c-ico { width: 32px; height: 26px; display: block; }
 
 @media (max-width: 680px) {
-  .wiiu-canvas { flex-direction: column; padding: 10px 12px; gap: 10px; }
-  .wiiu-stage-col { width: 100%; flex-direction: row; justify-content: center; gap: 12px; }
-  .wiiu-stage { width: 110px; height: 156px; }
-  .wiiu-stage svg { width: 96px; height: 150px; }
-  .wiiu-turn-bar { flex-direction: column; }
-  .wiiu-color-col { width: 100%; }
-  .wiiu-swatches { grid-template-columns: repeat(6, 34px); }
-  .mii-sw { width: 34px; height: 34px; }
+  .wiiu-maker { height: min(660px, calc(100dvh - 24px)); }
+  .wiiu-top-bar { height: 52px; gap: 5px; padding-left: 5px; }
+  .wiiu-tabs, .wiiu-top-corner { border-radius: 0 0 11px 11px; }
+  .wiiu-top-corner { width: 78px; gap: 0; padding: 0 2px; border-radius: 0 0 0 11px; }
+  .wiiu-corner-ico { width: 36px; height: 44px; }
+  .wiiu-corner-ico svg { width: 25px; height: 25px; }
+  .wiiu-corner-x svg { width: 21px; height: 21px; }
+  .wiiu-tab svg { width: 84%; }
+  /* Mii beside its colours, tiles below */
+  .wiiu-canvas { display: grid; grid-template: "mii col" auto "grid grid" 1fr / 1fr auto; align-items: start; gap: 12px 8px; padding: 12px 16px 84px; }
+  .wiiu-stage-col { grid-area: mii; width: auto; }
+  .wiiu-stage { width: auto; height: 214px; }
+  .wiiu-stage svg { width: 128px; height: 212px; }
+  .wiiu-center { grid-area: grid; width: 100%; }
+  .wiiu-color-col { grid-area: col; align-self: center; }
+  .wiiu-swatches { grid-template-columns: repeat(2, 44px); gap: 8px; }
+  .mii-sw { width: 44px; height: 42px; }
+  .wiiu-canvas:has(> .wiiu-color-col[hidden]) > .wiiu-stage-col { grid-column: 1 / -1; }
+  .wiiu-canvas:has(> .wiiu-center > .wiiu-grid[hidden]) > .wiiu-stage-col { grid-column: 1 / -1; }
+  .wiiu-canvas:has(> .wiiu-center > .wiiu-grid[hidden]) > .wiiu-color-col { grid-area: grid; }
+  .wiiu-tile { height: 72px; }
+  .wiiu-tile-thumb { width: 60px; height: 60px; }
+  .wiiu-turn-bar { left: 50%; bottom: 12px; transform: translateX(-50%); gap: 4px; }
+  .wiiu-corner-btn { width: 108px; height: 66px; font-size: 14px; }
+}
+@media (max-height: 520px) and (min-width: 681px) {
+  .wiiu-maker { height: calc(100dvh - 16px); }
+  .wiiu-top-bar { height: 54px; }
+  .wiiu-canvas { align-items: flex-start; padding: 12px 40px 12px 28px; }
+  .wiiu-stage-col { position: sticky; top: 0; height: 100%; align-self: flex-start; }
+  .wiiu-tile { height: 70px; }
+  .wiiu-tile-thumb { width: 58px; height: 58px; }
+  .wiiu-color-col { padding-bottom: 72px; }
+  .wiiu-corner-btn { height: 62px; }
 }
 
 /* =====================================================================
@@ -3831,4 +3781,33 @@ body.covered .bubbles, body.covered .xmb { visibility: hidden; }
   .g-meter .meter-dial i { height: 17px; }
   .g-online { grid-area: online; width: auto; }
   .g-online .on-list { max-height: 132px; }
+}
+
+/* ===============================================================
+   PICTOCHAT PHOTOS · composer buttons, attachment bar, feed photo, lightbox
+   =============================================================== */
+.pc-stamps .pc-photo-btn, .pc-stamps .pc-camera-btn { padding: 0 2px; }
+.pc-photo-btn svg, .pc-camera-btn svg { width: 16px; height: 16px; display: block; }
+.pc-photo-btn:disabled, .pc-camera-btn:disabled { opacity: .45; cursor: default; }
+.pc-photo-bar {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 5px; border-top: 1px solid #9aa8b8; background: #e9eef3;
+  font-family: var(--pc-font); font-size: 11px; color: #24282e;
+}
+.pc-photo-thumb { flex: none; width: 32px; height: 32px; object-fit: cover; border: 1px solid #3c4148; background: #fff; }
+.pc-photo-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-photo-mini {
+  flex: none; min-width: 24px; height: 24px; padding: 0 7px; border: 1px solid #3c4148; border-radius: 1px; background: #f1f3f5;
+  font-family: var(--pc-font); font-size: 11px; color: #24282e; box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #aab1ba;
+}
+.pc-photo-mini:hover { background: #fff; }
+.pc-photo-mini:active { background: #cfd4da; box-shadow: inset 1px 1px 0 #8a9098, inset -1px -1px 0 #fff; }
+.pc-photo-mini:disabled { opacity: .45; cursor: default; }
+.pc-photo-mini.danger { color: #7c2618; border-color: #9c3a2b; background: #fde5df; }
+.pc-photo-wrap { display: block; align-self: flex-start; width: 168px; max-width: calc(100% - 12px); margin: 4px 6px 6px; padding: 0; border: 1px solid #3c4148; background: #fff; cursor: zoom-in; }
+.pc-msg .pc-photo-wrap .pc-photo-img { display: block; width: 100%; max-width: none; height: auto; aspect-ratio: 1; margin: 0; object-fit: cover; image-rendering: auto; }
+.pc-lightbox { position: fixed; inset: 0; z-index: 1400; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 14, 18, .86); cursor: zoom-out; }
+.pc-lightbox img { display: block; width: min(512px, 100%, 100dvh - 96px); height: auto; max-height: 100%; aspect-ratio: 1; object-fit: contain; border: 2px solid #fff; background: #142628; }
+.pc-lightbox-close {
+  position: absolute; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); width: 40px; height: 40px; padding: 0;
+  border: 1px solid #3c4148; border-radius: 1px; background: #f1f3f5; font-family: "Galmuri11", monospace; font-size: 22px; line-height: 1; color: #24282e;
 }
