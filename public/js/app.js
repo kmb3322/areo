@@ -420,6 +420,7 @@ function closeWin(id) {
     if (inHappyNewYear || isHappyNewYearPath()) {
       inHappyNewYear = false;
       returnToStart = true;
+      $('#shell')?.classList.remove('hny-fullscreen');
       if (isHappyNewYearPath()) history.pushState({}, '', homeUrl());
     }
   }
@@ -758,6 +759,7 @@ function openHappyNewYear({ pushUrl = true, fromGesture = false } = {}) {
   inHappyNewYear = true;
   if (pushUrl && !isHappyNewYearPath()) history.pushState({ happynewyear: true }, '', happyNewYearUrl());
   welcome.remove();
+  $('#shell')?.classList.add('hny-fullscreen');
   openWin('wmp');
   wins.wmp.classList.add('maximized');
   wmp.openFeatured({
