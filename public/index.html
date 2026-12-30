@@ -86,7 +86,7 @@
         <ul class="on-list" id="onList"></ul>
         <button type="button" class="on-more" id="onMore" hidden></button>
       </div>
-      <div class="gadget g-dday" id="gDday" title="2024년 5월 26일부터">
+      <div class="gadget g-dday" id="gDday" title="2024년 5월 26일부터" hidden>
         <div class="dd-top"><span class="dd-heart" aria-hidden="true">♥</span>2024.05.26</div>
         <div class="dd-num"><small>D+</small><b id="ddCount">0</b></div>
         <div class="dd-sub" id="ddNext"></div>
@@ -181,71 +181,6 @@
             <div class="ios-np-right">
               <button type="button" class="ios-vid-btn" id="iosVideoToggle" title="영상">영상</button>
             </div>
-          </div>
-        </footer>
-      </div>
-    </section>
-
-    <!-- ============ Classic iOS 3–5 YouTube App ============ -->
-    <section class="window win-youtube" id="win-youtube" data-app="youtube" style="--w:920px;--h:640px" hidden>
-      <header class="titlebar"><span class="tb-icon ico-youtube"></span><span class="tb-title">YouTube</span>
-        <div class="caption-btns"><button class="cb cb-min" data-act="min" aria-label="minimize"><i></i></button><button class="cb cb-max" data-act="max" aria-label="maximize"><i></i></button><button class="cb cb-close" data-act="close" aria-label="close"><i></i></button></div></header>
-      <div class="win-body yt-body">
-        <header class="yt-topbar">
-          <div class="yt-brand" aria-label="YouTube">
-            <span class="yt-word-you">You</span><span class="yt-word-tube">Tube</span>
-          </div>
-          <form class="yt-search-form" id="ytSearchForm">
-            <input type="search" id="ytQuery" class="yt-search-in" placeholder="검색 또는 YouTube URL" autocomplete="off" spellcheck="false">
-            <button type="submit" class="yt-search-btn">검색</button>
-          </form>
-          <div class="yt-cats" role="tablist" aria-label="카테고리">
-            <button type="button" class="yt-cat-tab on" data-cat="featured">추천</button>
-            <button type="button" class="yt-cat-tab" data-cat="aero">Frutiger Aero</button>
-            <button type="button" class="yt-cat-tab" data-cat="y2k">2000년대</button>
-            <button type="button" class="yt-cat-tab" data-cat="game">게임 OST</button>
-          </div>
-        </header>
-
-        <div class="yt-split">
-          <div class="yt-left">
-            <div class="yt-stage" id="ytStage">
-              <div class="yt-idle" id="ytIdle">
-                <span class="yt-idle-ico ico-youtube"></span>
-                <b>YouTube</b>
-              </div>
-            </div>
-            <div class="yt-now-bar">
-              <div class="yt-now-text">
-                <b id="ytNowTitle">YouTube</b>
-                <small id="ytNowAuthor"></small>
-              </div>
-              <span class="yt-now-dur" id="ytNowDur"></span>
-            </div>
-          </div>
-          <aside class="yt-right">
-            <div class="yt-list-head">
-              <span>재생 목록</span>
-              <span class="yt-count" id="ytCount"></span>
-            </div>
-            <div class="yt-list" id="ytList"></div>
-          </aside>
-        </div>
-
-        <footer class="yt-deck">
-          <div class="yt-transport">
-            <button type="button" class="yt-tbtn" id="ytPrev" title="이전 영상" aria-label="이전 영상"></button>
-            <button type="button" class="yt-tbtn play" id="ytPlay" title="재생/일시정지" aria-label="재생/일시정지"></button>
-            <button type="button" class="yt-tbtn" id="ytNext" title="다음 영상" aria-label="다음 영상"></button>
-          </div>
-          <div class="yt-scrub-wrap">
-            <span class="yt-time" id="ytElapsed">0:00</span>
-            <input type="range" id="ytSeek" class="yt-seek" min="0" max="1" value="0" aria-label="재생 위치">
-            <span class="yt-time" id="ytTotal">0:00</span>
-          </div>
-          <div class="yt-vol-wrap">
-            <button type="button" class="yt-mute" id="ytMute" title="음소거" aria-label="음소거"></button>
-            <input type="range" id="ytVol" class="yt-vol" min="0" max="100" value="85" aria-label="볼륨">
           </div>
         </footer>
       </div>
@@ -1221,11 +1156,12 @@
   <aside class="flip-panel" id="flipPanel" hidden>
     <header class="fp-head">
       <h3 id="fpTitle"></h3>
-      <div class="fp-meta"><span class="fp-date" data-fp-date></span><span class="fp-idx" data-fp-idx></span><time id="fpTime" hidden></time></div>
+      <div class="fp-meta"><span class="fp-date" data-fp-date></span><span class="fp-idx" data-fp-idx></span><time id="fpTime" hidden></time><span class="fp-vis-badge" id="fpVisBadge" hidden></span></div>
       <i class="fp-rule" aria-hidden="true"></i>
       <nav class="fp-actions">
         <button type="button" class="fp-act" id="fpProfileBtn">프로필 사진</button>
         <button type="button" class="fp-act" id="fpSlideBtn">슬라이드 쇼</button>
+        <button type="button" class="fp-act" id="fpVisBtn" hidden></button>
         <button type="button" class="fp-act" id="fpEditBtn">편집</button>
         <button type="button" class="fp-act danger" id="fpDeleteBtn" hidden>삭제</button>
       </nav>
@@ -1238,6 +1174,7 @@
         <form class="fp-edit-form" id="fpEditForm" hidden>
           <input id="fpTitleInput" class="w7-text" maxlength="60" placeholder="제목">
           <textarea id="fpCaptionInput" class="w7-text" maxlength="400" rows="3" placeholder="설명"></textarea>
+          <label class="fp-priv-check"><input type="checkbox" id="fpPrivateInput"> <span>비공개 (로그인한 프로필만 보기)</span></label>
           <div class="fp-edit-actions">
             <button type="button" class="fp-btn" id="fpEditCancel">취소</button>
             <button type="submit" class="fp-btn primary">저장</button>
@@ -1277,6 +1214,30 @@
     <button class="pv-btn" id="pvRotate" aria-label="rotate"><i class="rot"></i></button>
     <button class="pv-btn" id="pvProfile" aria-label="set as profile picture"><i class="usr"></i></button>
     <button class="pv-btn" id="pvDelete" aria-label="delete"><i class="del"></i></button>
+  </div>
+</div>
+
+<div class="upvis-backdrop" id="uploadVisModal" role="dialog" aria-modal="true" aria-labelledby="upvisTitle" hidden>
+  <div class="window active upvis-dialog">
+    <header class="titlebar"><span class="tb-icon ico-up"></span><span class="tb-title" id="upvisTitle">사진 올리기</span>
+      <div class="caption-btns"><button type="button" class="cb cb-close" id="upvisClose" aria-label="close"><i></i></button></div></header>
+    <div class="win-body upvis-body">
+      <p class="upvis-summary" id="upvisSummary"></p>
+      <form id="upvisForm" class="upvis-form">
+        <label class="upvis-opt">
+          <input type="radio" name="vis" value="private" id="upvisPrivate" checked>
+          <span class="upvis-opt-text"><b>🔒 비공개</b><small>프로필 로그인한 사용자만 볼 수 있습니다</small></span>
+        </label>
+        <label class="upvis-opt">
+          <input type="radio" name="vis" value="public" id="upvisPublic">
+          <span class="upvis-opt-text"><b>🌐 공개</b><small>로그인 없이 모든 방문자가 볼 수 있습니다</small></span>
+        </label>
+        <div class="upvis-actions">
+          <button type="button" class="w7-btn" id="upvisCancel">취소</button>
+          <button type="submit" class="w7-btn primary" id="upvisConfirm">올리기</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 

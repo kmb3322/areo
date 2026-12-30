@@ -46,6 +46,7 @@ function hasDrawing(message) {
 const TOKENS_KEY = 'aero.pc.tokens';
 const NICK_KEY = 'aero.pc.nick';
 const GUEST_KEY = 'aero.pc.guest';
+const PAGE_SIZE = 40;
 
 // Room tokens live for the browser session only (closing the browser re-locks secret rooms).
 function loadTokens() {
@@ -148,6 +149,15 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
   const peerNameEl = $('pcPeerName');
   const count = $('pcCount');
   const feed = $('pcFeed');
+  const historyBar = document.createElement('div');
+  historyBar.className = 'pc-history-bar';
+  const loadMoreBtn = document.createElement('button');
+  loadMoreBtn.type = 'button';
+  loadMoreBtn.className = 'pc-load-more';
+  const historyEnd = document.createElement('span');
+  historyEnd.className = 'pc-history-end';
+  historyEnd.textContent = '— 처음 메시지입니다 —';
+  historyBar.append(loadMoreBtn, historyEnd);
   const colorDot = $('pcColorDot');
   const myNameEl = $('pcMyName');
   const canvas = $('pcCanvas');
@@ -165,7 +175,15 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
   let pinMode = null; // { kind: 'unlock', room } | { kind: 'create' }
   let messages = [];
   let bubbles = new Map();
-  let seenIds = null;
+  const seenIds = new Set();
+  let hasMore = false;
+  let oldestId = null;
+  let latestId = null;
+  let roomRev = null;
+  let loadingOlder = false;
+  let olderRequest = null;
+  let initialLoaded = false;
+  let historyExhausted = false;
   let pollTimer = null;
   let feedRequest = null;
   let roomsRequest = null;
@@ -311,33 +329,74 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
     feed.scrollTop = feed.scrollHeight;
   }
 
+  function syncHistoryBar() {
+    if (hasMore || historyExhausted) {
+      if (feed.firstElementChild !== historyBar) feed.prepend(historyBar);
+    } else {
+      historyBar.remove();
+    }
+    loadMoreBtn.hidden = !hasMore;
+    loadMoreBtn.disabled = loadingOlder;
+    loadMoreBtn.textContent = loadingOlder ? '불러오는 중...' : '▲ 이전 메시지 더 보기';
+    historyEnd.hidden = hasMore || !historyExhausted || !messages.length;
+  }
+
+  function finishFeedUpdate(follow, incoming) {
+    oldestId = messages[0]?.id || null;
+    latestId = messages.at(-1)?.id || null;
+    count.textContent = '';
+    syncMine();
+    syncComposer();
+    syncHistoryBar();
+    if (follow) scrollToBottom();
+    if (incoming) onIncoming?.({ ...incoming, roomId: currentRoom?.id, roomName: currentRoom?.name, secret: !!currentRoom?.secret });
+  }
+
   function renderFeed(items, forceBottom) {
     const follow = forceBottom || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
     const next = new Map();
-    let firstNew = null;
-    const arrived = [];
-    for (const message of items) {
-      let bubble = bubbles.get(message.id);
-      if (!bubble) {
-        bubble = renderMessage(message);
-        firstNew ??= document.createDocumentFragment();
-        firstNew.append(bubble);
-        if (seenIds && !seenIds.has(message.id) && !isMine(message)) arrived.push(message);
+    let incoming;
+    // A reset can backfill history, even when every previously visible message was deleted.
+    const lastKnown = items.findLastIndex(message => bubbles.has(message.id));
+    const lastDate = messages.at(-1)?.date;
+    for (const [index, message] of items.entries()) {
+      const bubble = bubbles.get(message.id) || renderMessage(message);
+      const isNew = lastKnown >= 0 ? index > lastKnown : !lastDate || message.date > lastDate;
+      if (initialLoaded && isNew && !seenIds.has(message.id) && !isMine(message)) {
+        incoming = message;
       }
+      seenIds.add(message.id);
       next.set(message.id, bubble);
     }
-    seenIds = new Set(items.map(m => m.id));
     for (const [id, bubble] of bubbles) {
       if (!next.has(id)) bubble.remove();
     }
-    if (firstNew) feed.append(firstNew);
+    let cursor = feed.firstElementChild;
+    if (cursor === historyBar) cursor = historyBar.nextElementSibling;
+    for (const bubble of next.values()) {
+      if (bubble === cursor) cursor = cursor.nextElementSibling;
+      else feed.insertBefore(bubble, cursor);
+    }
     messages = items;
     bubbles = next;
-    count.textContent = `${items.length}개`;
-    syncMine();
-    syncComposer();
-    if (follow) scrollToBottom();
-    if (arrived.length && onIncoming) onIncoming({ ...arrived.at(-1), roomId: currentRoom?.id, roomName: currentRoom?.name, secret: !!currentRoom?.secret });
+    finishFeedUpdate(follow, incoming);
+  }
+
+  function appendMessages(newItems, forceBottom) {
+    const follow = forceBottom || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
+    const frag = document.createDocumentFragment();
+    let incoming;
+    for (const message of newItems) {
+      if (bubbles.has(message.id)) continue;
+      const bubble = renderMessage(message);
+      frag.append(bubble);
+      bubbles.set(message.id, bubble);
+      if (!seenIds.has(message.id) && !isMine(message)) incoming = message;
+      seenIds.add(message.id);
+      messages.push(message);
+    }
+    feed.append(frag);
+    finishFeedUpdate(follow, incoming);
   }
 
   function roomHeaders(room, extra = {}) {
@@ -351,32 +410,113 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
     saveTokens(tokens);
   }
 
+  async function fetchMessages(room, query, controller) {
+    const response = await fetch(`api/pictochat/rooms/${encodeURIComponent(room.id)}/messages?${query}`, {
+      signal: controller.signal, headers: roomHeaders(room),
+    });
+    if (controller.signal.aborted || currentRoom !== room) return null;
+    if (response.status === 403) {
+      forgetToken(room.id);
+      toast('비밀번호가 필요합니다');
+      showLobby();
+      return null;
+    }
+    if (!response.ok) throw new Error('Room unavailable');
+    return response.json();
+  }
+
+  async function loadOlder() {
+    if (!currentRoom?.id || !hasMore || !oldestId || loadingOlder) return;
+    const room = currentRoom;
+    const before = oldestId;
+    const controller = new AbortController();
+    olderRequest = controller;
+    loadingOlder = true;
+    syncHistoryBar();
+    try {
+      const data = await fetchMessages(room, `before=${encodeURIComponent(before)}&limit=${PAGE_SIZE}`, controller);
+      if (!data || olderRequest !== controller || oldestId !== before) return;
+      // A history page cannot tell us what changed in the live part of the feed.
+      if (data.rev != null && data.rev !== roomRev) {
+        await refresh({ force: true });
+        if (olderRequest !== controller || oldestId !== before || roomRev !== data.rev) return;
+      }
+      const older = [];
+      const frag = document.createDocumentFragment();
+      for (const message of data.messages || []) {
+        if (bubbles.has(message.id)) continue;
+        const bubble = renderMessage(message);
+        bubble.classList.add('pc-msg-old');
+        bubble.classList.toggle('mine', isMine(message));
+        frag.append(bubble);
+        bubbles.set(message.id, bubble);
+        seenIds.add(message.id);
+        older.push(message);
+      }
+      const prevHeight = feed.scrollHeight;
+      const prevTop = feed.scrollTop;
+      historyBar.after(frag);
+      messages = older.concat(messages);
+      oldestId = messages[0]?.id || null;
+      roomRev = data.rev ?? roomRev;
+      hasMore = !!data.hasMore;
+      if (!hasMore) historyExhausted = true;
+      loadingOlder = false;
+      syncHistoryBar();
+      feed.scrollTop = prevTop + (feed.scrollHeight - prevHeight);
+    } catch {
+      if (olderRequest === controller) toast('이전 메시지를 불러올 수 없습니다');
+    } finally {
+      if (olderRequest === controller) {
+        olderRequest = null;
+        if (loadingOlder) {
+          loadingOlder = false;
+          syncHistoryBar();
+        }
+      }
+    }
+  }
+
+  loadMoreBtn.addEventListener('click', () => { sfx.pcClick(); loadOlder(); });
+  feed.addEventListener('scroll', () => {
+    if (initialLoaded && hasMore && !loadingOlder && !feedRequest && feed.scrollTop <= 28) loadOlder();
+  }, { passive: true });
+
   async function refresh({ force = false, bottom = false } = {}) {
     if (!pollTimer || !currentRoom?.id || (feedRequest && !force)) return;
     feedRequest?.abort();
     const controller = new AbortController();
     feedRequest = controller;
     const room = currentRoom;
+    const initial = roomRev === null;
+    const oldest = oldestId;
+    const query = initial ? `limit=${PAGE_SIZE}`
+      : `after=${encodeURIComponent(latestId || '')}&rev=${roomRev}&oldest=${encodeURIComponent(oldest || '')}&limit=${PAGE_SIZE}`;
     try {
-      const response = await fetch(`api/pictochat/rooms/${encodeURIComponent(room.id)}/messages`, {
-        signal: controller.signal, headers: roomHeaders(room),
-      });
-      if (response.status === 403) {
-        forgetToken(room.id);
-        if (currentRoom?.id === room.id) {
-          toast('비밀번호가 필요합니다');
-          showLobby();
-        }
+      const data = await fetchMessages(room, query, controller);
+      if (!data || feedRequest !== controller || currentRoom !== room) return;
+      if (data.unchanged) {
+        roomRev = data.rev;
+        latestId = data.latestId;
+        if (count.textContent) count.textContent = '';
         return;
       }
-      if (!response.ok) throw new Error('Room unavailable');
-      const data = await response.json();
-      if (feedRequest !== controller || currentRoom?.id !== room.id) return;
-      if (data?.room) {
+      // History may have expanded while this snapshot was in flight.
+      if (data.sync && oldest !== oldestId) return refresh({ force: true, bottom });
+      if (data.room) {
         Object.assign(currentRoom, data.room);
         syncRoomHeader();
       }
-      renderFeed(Array.isArray(data?.messages) ? data.messages : [], bottom);
+      roomRev = data.rev ?? null;
+      const list = Array.isArray(data.messages) ? data.messages : [];
+      if (data.incremental) {
+        appendMessages(list, bottom);
+      } else {
+        hasMore = !!data.hasMore;
+        if (initial) historyExhausted = false;
+        renderFeed(list, initial || bottom);
+        initialLoaded = true;
+      }
     } catch {
       if (feedRequest === controller && !controller.signal.aborted) count.textContent = '연결 실패';
     } finally {
@@ -411,7 +551,7 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
       top.append(t);
     }
     const sub = document.createElement('small');
-    if (room.secret) sub.textContent = room.unlocked ? `열림 (메시지 ${room.count}개)` : `비밀번호 4자리 (메시지 ${room.count}개)`;
+    if (room.secret) sub.textContent = room.unlocked ? '열림' : '비밀번호 4자리';
     else if (room.lastText) sub.textContent = `${room.lastName}: ${room.lastText}`;
     else sub.textContent = '누구나 들어올 수 있는 방';
     info.append(top, sub);
@@ -614,6 +754,24 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
     pollTimer = null;
     feedRequest?.abort();
     feedRequest = null;
+    olderRequest?.abort();
+    olderRequest = null;
+    loadingOlder = false;
+    syncHistoryBar();
+  }
+
+  function resetFeed() {
+    messages = [];
+    bubbles.clear();
+    seenIds.clear();
+    hasMore = false;
+    oldestId = null;
+    latestId = null;
+    roomRev = null;
+    initialLoaded = false;
+    historyExhausted = false;
+    feed.replaceChildren();
+    count.textContent = '';
   }
 
   function showLobby() {
@@ -621,11 +779,7 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
     resetPhotos();
     stopPolling();
     currentRoom = null;
-    messages = [];
-    bubbles.clear();
-    seenIds = null;
-    feed.replaceChildren();
-    count.textContent = '';
+    resetFeed();
     lobby.hidden = false;
     roomView.hidden = true;
     closePin();
@@ -639,11 +793,7 @@ export function createPictoChat({ root, toast, onIncoming, onMessageSent }) {
     if (!room?.id) return showLobby();
     stopPolling();
     currentRoom = { ...room };
-    messages = [];
-    bubbles.clear();
-    seenIds = null;
-    feed.replaceChildren();
-    count.textContent = '';
+    resetFeed();
     canvasRevision++;
     undoStack = [];
     lobby.hidden = true;

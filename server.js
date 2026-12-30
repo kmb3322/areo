@@ -55,15 +55,19 @@ const BUILTIN_VIDEO_TITLES = {
 const jsonMemCache = new Map();
 const jsonWriteQueues = new Map();
 
-function readJSON(file, fallback) {
-  if (jsonMemCache.has(file)) return structuredClone(jsonMemCache.get(file));
+// Shared cache entries are read-only. Use readJSON before making changes.
+function peekJSON(file, fallback) {
+  if (jsonMemCache.has(file)) return jsonMemCache.get(file);
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8'));
     jsonMemCache.set(file, parsed);
-    return structuredClone(parsed);
+    return parsed;
   } catch {
     return fallback;
   }
+}
+function readJSON(file, fallback) {
+  return structuredClone(peekJSON(file, fallback));
 }
 function writeJSON(file, value) {
   jsonMemCache.set(file, structuredClone(value));
@@ -109,6 +113,25 @@ function builtinPhotos() {
       date: new Date(Date.UTC(2009, 9, 22 - i, 12, 30)).toISOString(), builtin: true,
     };
   }).filter(photo => !deletedIds.has(photo.id));
+}
+
+function isPhotoPrivate(item, metaMap) {
+  if (metaMap && Object.prototype.hasOwnProperty.call(metaMap, item.id) && typeof metaMap[item.id]?.private === 'boolean') {
+    return metaMap[item.id].private;
+  }
+  return !!item?.private;
+}
+
+function privatePhotoIdSet() {
+  const metaMap = readJSON('photo-meta.json', {});
+  const photos = [...readJSON('photos.json', []), ...builtinPhotos()];
+  // Deleting a photo leaves its comments behind. Only a listed public photo can expose them.
+  const ids = new Set(Object.keys(peekJSON('photo-comments.json', {})));
+  for (const item of photos) {
+    if (isPhotoPrivate(item, metaMap)) ids.add(item.id);
+    else ids.delete(item.id);
+  }
+  return ids;
 }
 
 function builtinVideos() {
@@ -259,13 +282,13 @@ const PUBLIC_ROOM = { id: 'public', name: '공개 방', secret: false, createdAt
 const MAX_ROOMS = 40;
 const PIN_RE = /^\d{4}$/;
 
-function readPictoChat() {
-  const data = readJSON(PICTOCHAT_FILE, null);
+function readPictoChat({ mutable = false } = {}) {
+  const data = mutable ? readJSON(PICTOCHAT_FILE, null) : peekJSON(PICTOCHAT_FILE, null);
   const store = data && data.version === 2 && data.rooms && data.messages
     ? data : { version: 2, rooms: {}, messages: {}, watch: {} };
-  if (!store.watch || typeof store.watch !== 'object' || Array.isArray(store.watch)) store.watch = {};
-  if (!store.rooms.public) store.rooms.public = { ...PUBLIC_ROOM };
-  return store;
+  const watch = store.watch && typeof store.watch === 'object' && !Array.isArray(store.watch) ? store.watch : {};
+  const rooms = store.rooms.public ? store.rooms : { ...store.rooms, public: { ...PUBLIC_ROOM } };
+  return { ...store, watch, rooms };
 }
 
 function resolveUserWatch(store, user) {
@@ -345,11 +368,15 @@ function notePinFailure(key) {
   if (pinFailures.size > 5000) pinFailures.delete(pinFailures.keys().next().value);
 }
 
+function roomRev(room, msgs) {
+  return Number.isInteger(room?.rev) ? room.rev : msgs.length;
+}
+
 function publicRoomInfo(room, msgs, withPreview) {
   const last = msgs.length ? msgs[msgs.length - 1] : null;
   const info = {
     id: room.id, name: room.name, secret: !!room.secret, createdAt: room.createdAt,
-    count: msgs.length, lastDate: last ? last.date : null, lastId: last ? last.id : null,
+    count: msgs.length, rev: roomRev(room, msgs), lastDate: last ? last.date : null, lastId: last ? last.id : null,
   };
   if (withPreview && !room.secret && last) {
     info.lastName = last.name;
@@ -537,6 +564,7 @@ async function api(req, res, p, urlObj) {
 
   // Photos ---------------------------------------------------------------
   if (p === '/api/photos' && req.method === 'GET') {
+    const me = getSessionUser(req);
     const uploads = readJSON('photos.json', []);
     const metaMap = readJSON('photo-meta.json', {});
     const commentMap = readJSON('photo-comments.json', seedPhotoComments());
@@ -547,10 +575,11 @@ async function api(req, res, p, urlObj) {
         ...item,
         title: m.title || item.title,
         caption: m.caption !== undefined ? m.caption : (item.caption || ''),
+        private: isPhotoPrivate(item, metaMap),
         commentCount: comments.length,
       };
     });
-    return send(res, 200, all);
+    return send(res, 200, me ? all : all.filter(item => !item.private));
   }
   if (p === '/api/photos' && req.method === 'POST') {
     const me = requireAuth(req, res, send);
@@ -568,7 +597,8 @@ async function api(req, res, p, urlObj) {
     fs.writeFileSync(path.join(UPLOADS, id + '.jpg'), jpg);
     let title = '새 사진';
     try { title = decodeURIComponent(req.headers['x-title'] || '') || title; } catch {}
-    const entry = { id, src: 'uploads/' + id + '.jpg', title: clean(title, 60) || '새 사진', caption: '', date: new Date().toISOString(), ownerId: me.id, ownerName: me.name };
+    const isPrivate = !['0', 'false'].includes(req.headers['x-private']);
+    const entry = { id, src: 'uploads/' + id + '.jpg', title: clean(title, 60) || '새 사진', caption: '', date: new Date().toISOString(), ownerId: me.id, ownerName: me.name, private: isPrivate };
     const list = readJSON('photos.json', []); list.push(entry); writeJSON('photos.json', list);
     return send(res, 201, entry);
   }
@@ -576,23 +606,34 @@ async function api(req, res, p, urlObj) {
   if (photoMetaMatch && (req.method === 'PATCH' || req.method === 'POST')) {
     const me = requireAuth(req, res, send);
     if (!me) return;
-    const owned = readJSON('photos.json', []).find(x => x.id === photoMetaMatch[1]);
-    if (owned?.ownerId && owned.ownerId !== me.id) return send(res, 403, { error: '내가 올린 사진만 편집할 수 있습니다' });
     let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
     const id = photoMetaMatch[1];
+    const list = readJSON('photos.json', []);
+    const owned = list.find(x => x.id === id);
+    if (owned?.ownerId && owned.ownerId !== me.id && !me.admin) return send(res, 403, { error: '내가 올린 사진만 편집할 수 있습니다' });
     const map = readJSON('photo-meta.json', {});
-    const cur = map[id] || {};
+    const cur = Object.hasOwn(map, id) ? map[id] : {};
     if (body.title !== undefined) cur.title = clean(body.title, 60) || cur.title || '새 사진';
     if (body.caption !== undefined) cur.caption = cleanMultiline(body.caption, 400);
+    if (typeof body.private === 'boolean') {
+      cur.private = body.private;
+      if (owned) {
+        owned.private = body.private;
+        writeJSON('photos.json', list);
+      }
+    }
     map[id] = cur;
     writeJSON('photo-meta.json', map);
-    return send(res, 200, { id, ...cur });
+    return send(res, 200, { id, ...cur, private: typeof cur.private === 'boolean' ? cur.private : !!owned?.private });
   }
   if (p === '/api/photo-comments' && req.method === 'GET') {
     const map = readJSON('photo-comments.json', seedPhotoComments());
-    const comments = Object.entries(map).flatMap(([photoId, list]) => list.map(c => ({
-      id: c.id, photoId, name: c.name, color: c.color || pictoColor(c.name), text: c.text, date: c.date,
-    })));
+    const privateIds = getSessionUser(req) ? null : privatePhotoIdSet();
+    const comments = Object.entries(map)
+      .filter(([photoId]) => !privateIds?.has(photoId))
+      .flatMap(([photoId, list]) => list.map(c => ({
+        id: c.id, photoId, name: c.name, color: c.color || pictoColor(c.name), text: c.text, date: c.date,
+      })));
     comments.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
     return send(res, 200, comments.slice(0, 60));
   }
@@ -607,14 +648,14 @@ async function api(req, res, p, urlObj) {
     return send(res, 200, { ok: true });
   }
   const photoCommentsMatch = p.match(/^\/api\/photos\/([a-zA-Z0-9_-]+)\/comments$/);
-  if (photoCommentsMatch && req.method === 'GET') {
+  if (photoCommentsMatch && (req.method === 'GET' || req.method === 'POST')) {
     const id = photoCommentsMatch[1];
-    const map = readJSON('photo-comments.json', seedPhotoComments());
-    return send(res, 200, (map[id] || []).map(c => ({ ...c, color: c.color || pictoColor(c.name) })).reverse());
-  }
-  if (photoCommentsMatch && req.method === 'POST') {
+    if (!getSessionUser(req) && privatePhotoIdSet().has(id)) return send(res, 403, { error: '로그인이 필요합니다' });
+    if (req.method === 'GET') {
+      const map = readJSON('photo-comments.json', seedPhotoComments());
+      return send(res, 200, (map[id] || []).map(c => ({ ...c, color: c.color || pictoColor(c.name) })).reverse());
+    }
     let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
-    const id = photoCommentsMatch[1];
     const name = clean(body.name, 20), text = cleanMultiline(body.text, 300);
     if (!name || !text) return send(res, 400, { error: '이름과 댓글 필요' });
     const map = readJSON('photo-comments.json', seedPhotoComments());
@@ -633,8 +674,7 @@ async function api(req, res, p, urlObj) {
     const list = readJSON('photos.json', []);
     const hit = list.find(x => x.id === id);
     if (hit) {
-      // Only the uploading profile may delete (older uploads have no owner).
-      if (hit.ownerId && hit.ownerId !== me.id) return send(res, 403, { error: '내가 올린 사진만 삭제할 수 있습니다' });
+      if (hit.ownerId && hit.ownerId !== me.id && !me.admin) return send(res, 403, { error: '내가 올린 사진만 삭제할 수 있습니다' });
       try { fs.unlinkSync(path.join(ROOT, hit.src)); } catch {}
       writeJSON('photos.json', list.filter(x => x !== hit));
       return send(res, 200, { ok: true });
@@ -753,7 +793,7 @@ async function api(req, res, p, urlObj) {
       let body; try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { return send(res, 400, { error: '잘못된 JSON' }); }
       const pin = String(body?.pin ?? '');
       if (!PIN_RE.test(pin)) return send(res, 400, { error: '비밀번호는 숫자 4자리입니다' });
-      const store = readPictoChat();
+      const store = readPictoChat({ mutable: true });
       const secretRooms = Object.values(store.rooms).filter(r => r.secret);
       if (secretRooms.length >= MAX_ROOMS) return send(res, 409, { error: '방을 더 만들 수 없습니다' });
       let n = secretRooms.length + 1;
@@ -819,7 +859,7 @@ async function api(req, res, p, urlObj) {
         return send(res, 403, { error: '비밀번호가 틀렸습니다' });
       }
       pinFailures.delete(key);
-      const fresh = readPictoChat();
+      const fresh = readPictoChat({ mutable: true });
       if (!fresh.rooms[room.id]) return send(res, 404, { error: '방을 찾을 수 없습니다' });
       delete fresh.rooms[room.id];
       delete fresh.messages[room.id];
@@ -855,22 +895,67 @@ async function api(req, res, p, urlObj) {
       if (req.method !== 'DELETE') return send(res, 405, { error: 'method not allowed' });
       if (!requireAdmin(req, res)) return;
       if (!msgs.some(m => m.id === messageId)) return send(res, 404, { error: '메시지를 찾을 수 없습니다' });
-      store.messages[room.id] = msgs.filter(m => m.id !== messageId);
-      writeJSON(PICTOCHAT_FILE, store);
+      const fresh = readPictoChat({ mutable: true });
+      const prev = fresh.messages[room.id];
+      fresh.messages[room.id] = prev.filter(m => m.id !== messageId);
+      fresh.rooms[room.id].rev = roomRev(fresh.rooms[room.id], prev) + 1;
+      writeJSON(PICTOCHAT_FILE, fresh);
       return send(res, 200, { ok: true });
     }
 
     if (req.method === 'GET') {
+      const rawLimit = Number.parseInt(urlObj.searchParams.get('limit'), 10);
+      const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(100, rawLimit)) : 40;
+      const before = urlObj.searchParams.get('before') || '';
+      const after = urlObj.searchParams.get('after');
+      const oldest = urlObj.searchParams.get('oldest') || '';
+      const clientRevRaw = urlObj.searchParams.get('rev');
+
       if (me && msgs.length > 0) {
         const entry = resolveUserWatch(store, me);
         const { id: lastSeenId, date: lastSeenAt } = msgs[msgs.length - 1];
         if (entry && entry.roomId === room.id
             && (store.watch[me.id]?.lastSeenId !== lastSeenId || store.watch[me.id]?.lastSeenAt !== lastSeenAt)) {
-          store.watch[me.id] = { ...entry, lastSeenId, lastSeenAt };
-          writeJSON(PICTOCHAT_FILE, store);
+          const fresh = readPictoChat({ mutable: true });
+          fresh.watch[me.id] = { ...entry, lastSeenId, lastSeenAt };
+          writeJSON(PICTOCHAT_FILE, fresh);
         }
       }
-      return send(res, 200, { room: publicRoomInfo(room, msgs, true), messages: msgs });
+
+      const rev = roomRev(room, msgs);
+      const latestId = msgs.length ? msgs[msgs.length - 1].id : null;
+      const roomInfo = publicRoomInfo(room, msgs, true);
+      const meta = { room: roomInfo, latestId, rev };
+      if (before) {
+        const idx = msgs.findIndex(m => m.id === before);
+        if (idx <= 0) {
+          return send(res, 200, { ...meta, messages: [], hasMore: false, oldestId: msgs[0]?.id || null });
+        }
+        const start = Math.max(0, idx - limit);
+        const slice = msgs.slice(start, idx);
+        return send(res, 200, { ...meta, messages: slice, hasMore: start > 0, oldestId: slice[0]?.id || null });
+      }
+
+      let start = Math.max(0, msgs.length - limit);
+      if (after !== null) {
+        const clientRev = clientRevRaw !== null && clientRevRaw !== '' ? Number.parseInt(clientRevRaw, 10) : NaN;
+        if (Number.isInteger(clientRev)) {
+          if (clientRev === rev && after === (latestId || '')) {
+            return send(res, 200, { ...meta, unchanged: true });
+          }
+          // Each append and deletion advances rev. Only appends can account for the entire delta here.
+          const afterIdx = after === '' ? -1 : msgs.findIndex(m => m.id === after);
+          if ((after === '' || afterIdx !== -1) && rev - clientRev === msgs.length - (afterIdx + 1)) {
+            const newMsgs = after === '' ? msgs : msgs.slice(afterIdx + 1);
+            return send(res, 200, { ...meta, incremental: true, messages: newMsgs });
+          }
+        }
+        const oldIdx = oldest ? msgs.findIndex(m => m.id === oldest) : -1;
+        if (oldIdx >= 0) start = oldIdx;
+        meta.sync = true;
+      }
+      const slice = msgs.slice(start);
+      return send(res, 200, { ...meta, messages: slice, hasMore: start > 0, oldestId: slice[0]?.id || null });
     }
 
     if (req.method === 'POST') {
@@ -907,15 +992,16 @@ async function api(req, res, p, urlObj) {
         author = { fromId: guestId ? 'g_' + guestId : '', name, colorIndex: DS_COLORS.indexOf(color), color };
       }
       const message = { id: crypto.randomUUID(), room: room.id, ...author, text, drawing, photo, date: new Date().toISOString() };
-      const fresh = readPictoChat();
+      const fresh = readPictoChat({ mutable: true });
       if (!fresh.rooms[room.id]) return send(res, 404, { error: '방을 찾을 수 없습니다' });
       const prev = Array.isArray(fresh.messages[room.id]) ? fresh.messages[room.id] : [];
-      fresh.messages[room.id] = [...prev, message].slice(-200);
+      fresh.messages[room.id] = [...prev, message];
+      fresh.rooms[room.id].rev = roomRev(fresh.rooms[room.id], prev) + 1;
       if (me) {
         fresh.watch[me.id] = { roomId: room.id, lastSentId: message.id, lastSeenId: message.id, lastSeenAt: message.date, updatedAt: message.date };
       }
       writeJSON(PICTOCHAT_FILE, fresh);
-      return send(res, 201, { message, watchedRoomId: me ? room.id : null });
+      return send(res, 201, { message, watchedRoomId: me ? room.id : null, rev: fresh.rooms[room.id].rev });
     }
     return send(res, 405, { error: 'method not allowed' });
   }
@@ -1018,7 +1104,7 @@ function cacheCompressed(key, buf) {
   compressedCache.set(key, buf);
 }
 
-function serveFile(res, file, req) {
+function serveFile(res, file, req, albumPhoto = false) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'Not found', 'text/plain');
     const ext = path.extname(file).toLowerCase();
@@ -1058,7 +1144,7 @@ function serveFile(res, file, req) {
 
     if (req.headers['if-none-match'] === etag) { res.writeHead(304); return res.end(); }
     const isAsset = /\.(jpg|jpeg|png|gif|webp|svg|mp4|webm|ogg|woff2?|ttf|wasm|dat)$/i.test(file);
-    const cacheControl = isAsset ? 'public, max-age=86400' : 'no-cache';
+    const cacheControl = albumPhoto ? 'private, no-store' : isAsset ? 'public, max-age=86400' : 'no-cache';
 
     // Compress text assets (HTML/JS/CSS/SVG/JSON) with br/gzip + bounded in-memory cache.
     const enc = COMPRESSIBLE_EXT.has(ext) && st.size >= 1024 && st.size <= 2 * 1024 * 1024 ? chooseEncoding(req) : '';
@@ -1729,10 +1815,22 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (p === '/' || p === '/happynewyear') p = '/index.html';
-    const base = p.startsWith('/uploads/') ? ROOT : PUB;
-    const file = path.normalize(path.join(base, p));
+    // Check the same normalized path we serve, including repeated or encoded slashes.
+    p = path.posix.normalize(p);
+    const upload = p.startsWith('/uploads/');
+    const base = upload ? UPLOADS : PUB;
+    const file = path.join(base, upload ? p.slice('/uploads/'.length) : p);
     if (!file.startsWith(base + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
-    serveFile(res, file, req);
+    let photo;
+    if (upload) {
+      photo = readJSON('photos.json', []).find(item => '/' + item.src === p);
+    } else if (p.startsWith('/img/photos/')) {
+      photo = builtinPhotos().find(item => '/' + item.src === p || '/' + item.thumb === p);
+    }
+    if (photo && isPhotoPrivate(photo, readJSON('photo-meta.json', {})) && !getSessionUser(req)) {
+      return send(res, 403, 'Forbidden', 'text/plain');
+    }
+    serveFile(res, file, req, !!photo);
   } catch (e) {
     send(res, e.code === 413 ? 413 : 500, { error: e.code === 413 ? '파일 용량 초과' : '서버 오류' });
   }

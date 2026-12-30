@@ -424,8 +424,12 @@ async function authRouter(req, res, pathname, { send, readBody }) {
     return true;
   }
 
-  // GET /api/profiles/mii — public list of approved profiles & their custom Mii for Mii Plaza.
+  // GET /api/profiles/mii — list of approved profiles & their custom Mii for Mii Plaza (login required).
   if (pathname === '/api/profiles/mii' && req.method === 'GET') {
+    if (!getSessionUser(req)) {
+      sendJson(res, 401, { error: '프로필 로그인이 필요합니다' });
+      return true;
+    }
     const profiles = loadAccounts().filter(isApproved).map(acc => {
       const s = sanitize(acc);
       return { id: s.id, name: s.name, bio: s.bio, mood: s.mood, colorIndex: s.colorIndex, mii: s.mii };

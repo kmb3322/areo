@@ -31,7 +31,7 @@
 @media (min-width: 761px) and (min-height: 521px) { #win-wmp:not(.maximized) { height: min(var(--h), calc(100dvh - var(--bar-h) - 136px)); } }
 /* Maximised: edge to edge above the taskbar. The mini player keeps its own rule below. */
 #win-wmp.maximized:not(.wmp-compact) { top: 0 !important; left: 0 !important; width: 100vw !important; height: calc(100dvh - var(--bar-h) - var(--safe-b)) !important; max-width: none !important; max-height: none !important; border-radius: 0; padding: 0; }
-/* /happynewyear true full-screen mode: hide bottom taskbar & buddy, stretch 100vw x 100dvh */
+/* /happynewyear true full-screen mode: hide bottom taskbar & buddy while maximized, keep caption buttons & compact mode accessible */
 #shell.hny-fullscreen #taskbar,
 #shell.hny-fullscreen .buddy { display: none !important; }
 #shell.hny-fullscreen #win-wmp.maximized:not(.wmp-compact) { height: 100dvh !important; padding-bottom: var(--safe-b) !important; z-index: 950 !important; }

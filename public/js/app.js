@@ -3,7 +3,6 @@ import { createAssistant } from './assistant.js';
 import { createPlaza, avatarSVG, defaultMii, resolveMiiConfig, MII_PALETTES, MII_LIMITS } from './plaza.js';
 import { hydrateMiiSVG, renderMiiHead } from './ffl-mii.js';
 import { createMusicCenter } from './music.js';
-import { createYouTubeApp } from './youtube-app.js';
 import { createWMP } from './wmp.js';
 import { createIE6 } from './ie6.js';
 import { createPictoChat } from './pictochat.js';
@@ -365,10 +364,9 @@ $('#pivotHeads').addEventListener('click', e => { const h = e.target.closest('.p
 
 /* ============================================================ windows (live on the desktop) */
 let zTop = 40;
-const wins = Object.fromEntries($$('.window').map(w => [w.dataset.app, w]));
+const wins = Object.fromEntries($$('.window[data-app]').map(w => [w.dataset.app, w]));
 const WIN_META = {
   music: { label: '음악', ico: 'ico-music', hue: '90,185,255' },
-  youtube: { label: 'YouTube', ico: 'ico-youtube', hue: '220,70,55' },
   wmp: { label: 'Media Player', ico: 'ico-wmp', hue: '255,150,45' },
   ie6: { label: 'Internet Explorer', ico: 'ico-ie6', hue: '75,185,255' },
   pictochat: { label: 'PictoChat', ico: 'ico-pictochat', hue: '120,160,210' },
@@ -411,21 +409,22 @@ function openWin(id) {
 }
 const closeTimers = new Map();
 let inHappyNewYear = false;
+function exitHappyNewYearFullscreen() {
+  if (!inHappyNewYear && !isHappyNewYearPath() && !$('#shell')?.classList.contains('hny-fullscreen')) return false;
+  inHappyNewYear = false;
+  $('#shell')?.classList.remove('hny-fullscreen');
+  if (isHappyNewYearPath()) history.pushState({}, '', homeUrl());
+  return true;
+}
 function closeWin(id) {
   const w = wins[id]; if (!w || (w.hidden && !minimized.has(id))) return;
   sfx.close();
   let returnToStart = false;
   if (id === 'wmp') {
     wmp.close();
-    if (inHappyNewYear || isHappyNewYearPath()) {
-      inHappyNewYear = false;
-      returnToStart = true;
-      $('#shell')?.classList.remove('hny-fullscreen');
-      if (isHappyNewYearPath()) history.pushState({}, '', homeUrl());
-    }
+    if (exitHappyNewYearFullscreen()) returnToStart = true;
   }
   if (id === 'music') musicCenter.close();
-  if (id === 'youtube') youtubeApp.close();
   if (id === 'ie6') ie6.close();
   if (id === 'pictochat') pictoChat.close();
   minimized.delete(id);
@@ -449,6 +448,7 @@ function taskVector(id, w) {
   w.style.setProperty('--my', Math.round(t.top - (r.top + r.height / 2)) + 'px');
 }
 function minimizeWin(id) {
+  if (id === 'wmp') exitHappyNewYearFullscreen();
   const w = wins[id]; if (!w || w.hidden || minimized.has(id)) return;
   sfx.tick();
   if (id === 'pictochat') pictoChat.close();
@@ -546,10 +546,15 @@ for (const w of Object.values(wins)) {
     const act = b.dataset.act;
     if (act === 'close') closeWin(id);
     else if (act === 'min') minimizeWin(id);
-    else if (act === 'max') { sfx.click(); w.classList.toggle('maximized'); }
+    else if (act === 'max') {
+      if (id === 'wmp') exitHappyNewYearFullscreen();
+      sfx.click();
+      w.classList.toggle('maximized');
+    }
   }));
   bar.addEventListener('dblclick', e => {
     if (!e.target.closest('.cb, .aq-dot, button') && ($('.cb-max', w) || $('.aq-grn', w)) && !isMobile()) {
+      if (id === 'wmp') exitHappyNewYearFullscreen();
       sfx.click();
       w.classList.toggle('maximized');
     }
@@ -569,6 +574,7 @@ for (const w of Object.values(wins)) {
         dragged = true;
         w.style.transition = 'none';
         if (wasMax) {
+          if (id === 'wmp') exitHappyNewYearFullscreen();
           const fx = ox / Math.max(1, r.width);
           w.classList.remove('maximized');
           ox = Math.round(w.getBoundingClientRect().width * fx);
@@ -636,14 +642,6 @@ const musicCenter = createMusicCenter({
   onPlayState: playing => {
     $$('.tile[data-id="music"]').forEach(t => t.classList.toggle('playing', playing));
     $('#trayMusic').classList.toggle('on', playing);
-    if (playing) youtubeApp?.pause();
-  },
-});
-const youtubeApp = createYouTubeApp({
-  root: $('#win-youtube'),
-  toast,
-  onPlayState: playing => {
-    if (playing) musicCenter.pause();
   },
 });
 const wmp = createWMP({ root: $('#win-wmp'), toast });
@@ -761,6 +759,7 @@ function openHappyNewYear({ pushUrl = true, fromGesture = false } = {}) {
   welcome.remove();
   $('#shell')?.classList.add('hny-fullscreen');
   openWin('wmp');
+  wins.wmp.classList.remove('wmp-compact');
   wins.wmp.classList.add('maximized');
   wmp.openFeatured({
     id: 'happynewyear',
@@ -776,6 +775,7 @@ window.addEventListener('popstate', () => {
   if (isHappyNewYearPath()) openHappyNewYear({ pushUrl: false });
   else if (wins.wmp && !wins.wmp.hidden) closeWin('wmp');
 });
+$('#wmpCompactBtn')?.addEventListener('click', () => exitHappyNewYearFullscreen());
 
 const APPS = {
   photos: () => openFlip(0),
@@ -786,11 +786,10 @@ const APPS = {
   pictochat: () => { openWin('pictochat'); openPictoChat(); },
   camera: () => { openWin('camera'); dsiCameraApp.open(); },
   music: () => { openWin('music'); musicCenter.open(); },
-  youtube: () => { openWin('youtube'); youtubeApp.open(); },
   guest: () => { openWin('guest'); loadGuestbook(); },
   profile: () => { openWin('profile'); loadAdminList(); loadAdminVisits(); },
   backgrounds: () => openWin('backgrounds'),
-  plaza: () => openPlaza(),
+  plaza: () => { if (!requireLogin('광장은 승인된 프로필로 로그인해야 들어갈 수 있습니다')) return; openPlaza(); },
   flip: () => openFlip(0),
   upload: () => { if (!requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return; $('#fileInput').click(); },
 };
@@ -809,7 +808,6 @@ const DESK = [
   { id: 'pictochat', label: 'PictoChat', ico: 'ico-pictochat' },
   { id: 'camera', label: '카메라', ico: 'ico-dsicam' },
   { id: 'music', label: '음악', ico: 'ico-music' },
-  { id: 'youtube', label: 'YouTube', ico: 'ico-youtube' },
   { id: 'plaza', label: '광장', ico: 'ico-plaza' },
   { id: 'guest', label: '방명록', ico: 'ico-guest' },
   { id: 'profile', label: '프로필', ico: 'ico-hompy' },
@@ -861,7 +859,6 @@ const AREAS = [
   { id: 'pictochat', label: 'pictochat' },
   { id: 'camera', label: 'camera' },
   { id: 'music', label: 'music' },
-  { id: 'youtube', label: 'YouTube' },
   { id: 'plaza', label: 'memories' },
   { id: 'guest', label: 'guestbook' },
   { id: 'profile', label: 'profile' },
@@ -888,7 +885,6 @@ function tileFace(id) {
     case 'guest': return `<span class="tile-ico ico-guest"></span>`;
     case 'profile': return `<img class="profile-src" src="${esc(profileSrc())}" alt="">`;
     case 'music': return `<span class="tile-ico ico-music" style="top:38%;width:58px;height:58px"></span><span class="tile-eq" style="bottom:12%;height:42px">${'<i></i>'.repeat(7)}</span>`;
-    case 'youtube': return `<span class="tile-ico ico-youtube"></span>`;
     case 'backgrounds': return `<img src="${currentWall().thumb}" alt="">`;
   }
   return '';
@@ -1031,14 +1027,20 @@ addEventListener('keydown', e => {
 });
 
 /* ============================================================ photos */
+let photoReqSeq = 0;
 async function loadPhotos() {
-  try { photos = await (await fetch('api/photos')).json(); } catch { photos = []; }
+  const seq = ++photoReqSeq;
+  const result = await fetch('api/photos').then(r => r.ok ? r.json() : []).catch(() => []);
+  if (seq !== photoReqSeq) return;
+  const previous = photos;
+  photos = currentUser ? result : result.filter(photo => !photo.private);
   renderPhotos(); refreshAllTiles();
+  return previous;
 }
 function renderPhotos() {
   $('#thumbGrid').innerHTML = photos.map((p, i) => `
     <div class="thumb" tabindex="0" data-i="${i}" style="animation-delay:${Math.min(i, 24) * 20}ms">
-      <div class="tw"><img src="${esc(p.thumb || p.src)}" alt="" loading="lazy"></div>
+      <div class="tw"><img src="${esc(p.thumb || p.src)}" alt="" loading="lazy">${p.private ? '<span class="thumb-priv" title="비공개 (로그인 필요)">🔒 비공개</span>' : ''}</div>
       <div class="t-lbl">${esc(p.title || '')}</div>
     </div>`).join('');
   $('#photoCount').textContent = `${photos.length}장`;
@@ -1057,7 +1059,7 @@ grid.addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.tar
 $('#btnFlip').addEventListener('click', () => { sfx.click(); openFlip(+($('.thumb.sel', grid)?.dataset.i || 0)); });
 $('#btnShow').addEventListener('click', () => { sfx.click(); openViewer(+($('.thumb.sel', grid)?.dataset.i || 0), true); });
 $('#btnUpload').addEventListener('click', () => { if (!requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return; sfx.click(); $('#fileInput').click(); });
-$('#fileInput').addEventListener('change', e => { upload([...e.target.files]); e.target.value = ''; });
+$('#fileInput').addEventListener('change', e => { uploadWithPrompt([...e.target.files]); e.target.value = ''; });
 
 const dz = $('#dropzone');
 let dragDepth = 0;
@@ -1067,8 +1069,45 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; dz.classList.remove('drag');
   const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'));
-  if (files.length && requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) upload(files);
+  uploadWithPrompt(files);
 });
+
+const uploadModal = $('#uploadVisModal');
+let finishUploadPrompt = null;
+function promptUploadVisibility(files) {
+  finishUploadPrompt?.(null);
+  const previousFocus = document.activeElement;
+  $('#upvisSummary').textContent = files.length === 1 ? '선택한 사진 1장의 공개 범위를 정하세요' : `선택한 사진 ${files.length}장의 공개 범위를 정하세요`;
+  $('#upvisPrivate').checked = true;
+  uploadModal.hidden = false;
+  $('#upvisPrivate').focus();
+  return new Promise(resolve => {
+    finishUploadPrompt = result => {
+      finishUploadPrompt = null;
+      uploadModal.hidden = true;
+      previousFocus?.focus();
+      resolve(result);
+    };
+  });
+}
+$('#upvisForm').addEventListener('submit', e => {
+  e.preventDefault();
+  finishUploadPrompt?.({ isPrivate: !$('#upvisPublic').checked });
+});
+$('#upvisCancel').addEventListener('click', () => finishUploadPrompt?.(null));
+$('#upvisClose').addEventListener('click', () => finishUploadPrompt?.(null));
+uploadModal.addEventListener('click', e => { if (e.target === uploadModal) finishUploadPrompt?.(null); });
+addEventListener('keydown', e => {
+  if (uploadModal.hidden) return;
+  e.stopImmediatePropagation();
+  if (e.key === 'Escape') { e.preventDefault(); finishUploadPrompt?.(null); }
+}, true);
+
+async function uploadWithPrompt(files) {
+  if (!files.length || !requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return;
+  const choice = await promptUploadVisibility(files);
+  if (choice) await upload(files, choice);
+}
 
 async function shrink(file) {
   if (file.type === 'image/gif' || !window.createImageBitmap) return file;
@@ -1082,16 +1121,19 @@ async function shrink(file) {
     return await new Promise(r => cv.toBlob(b => r(b || file), 'image/jpeg', 0.9));
   } catch { return file; }
 }
-async function postPhoto(f) {
+async function postPhoto(f, { isPrivate = true } = {}) {
   const body = await shrink(f);
-  const r = await fetch('api/photos', { method: 'POST', body, headers: { 'X-Title': encodeURIComponent(f.name.replace(/\.[^.]+$/, '')), 'Content-Type': 'application/octet-stream' } });
+  const r = await fetch('api/photos', { method: 'POST', body, headers: {
+    'X-Title': encodeURIComponent(f.name.replace(/\.[^.]+$/, '')),
+    'X-Private': isPrivate ? '1' : '0',
+    'Content-Type': 'application/octet-stream',
+  } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
   return r.json();
 }
-async function upload(files) {
-  if (!files.length || !requireLogin('사진은 프로필 로그인 후 올릴 수 있습니다')) return;
+async function upload(files, { isPrivate }) {
   let ok = 0, fail = '';
-  for (const f of files) { try { await postPhoto(f); ok++; } catch (err) { fail = err.message; } }
+  for (const f of files) { try { await postPhoto(f, { isPrivate }); ok++; } catch (err) { fail = err.message; } }
   const wasFullAlbum = flipList === photos;
   await loadPhotos();
   if (flip.isOpen && wasFullAlbum) {
@@ -1127,6 +1169,13 @@ async function renderFlipPanel(photo, idx) {
   $('#fpCaption').textContent = photo.caption || '';
   $('#fpTitleInput').value = photo.title || '';
   $('#fpCaptionInput').value = photo.caption || '';
+  $('#fpPrivateInput').checked = !!photo.private;
+  const badge = $('#fpVisBadge');
+  badge.hidden = !currentUser;
+  badge.textContent = photo.private ? '🔒 비공개' : '🌐 공개';
+  badge.classList.toggle('is-private', !!photo.private);
+  $('#fpVisBtn').hidden = !canEditPhoto(photo);
+  $('#fpVisBtn').textContent = photo.private ? '공개로 전환' : '비공개로 전환';
   $('#fpEditForm').hidden = true;
   $('#fpCaption').hidden = false;
   $('#fpDeleteBtn').hidden = !canDeletePhoto(photo);
@@ -1195,14 +1244,41 @@ $('#flipUpload').addEventListener('click', () => {
 $('#flipShow').addEventListener('click', () => { sfx.click(); openViewer(flip.current(), true, flipList); });
 $('#flipFolder').addEventListener('click', () => { sfx.click(); flip.close(); setTimeout(() => openWin('photos'), 260); });
 
-// Edit caption/title inside Flip 3D right panel
+async function savePhotoMeta(photo, changes) {
+  const r = await fetch(`api/photos/${encodeURIComponent(photo.id)}/meta`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  const saved = await r.json();
+  if (!r.ok) throw new Error(saved.error || '저장 실패');
+  photo.private = !!saved.private;
+  return saved;
+}
+
+$('#fpVisBtn').addEventListener('click', async () => {
+  const photo = currentPhoto;
+  if (!canEditPhoto(photo)) return;
+  try {
+    const saved = await savePhotoMeta(photo, { private: !photo.private });
+    renderPhotos();
+    if (photo === currentPhoto && flip.isInspecting) renderFlipPanel(photo, currentPhotoIdx);
+    sfx.chime();
+    toast(saved.private ? '비공개로 변경했습니다' : '공개로 변경했습니다');
+  } catch (err) { toast(err.message || '저장 실패'); }
+});
+
+// Edit photo details inside Flip 3D right panel
 $('#fpEditBtn').addEventListener('click', () => {
   if (!canEditPhoto(currentPhoto)) return toast('내가 올린 사진만 편집할 수 있습니다');
   sfx.click();
   const open = $('#fpEditForm').hidden;
   $('#fpEditForm').hidden = !open;
   $('#fpCaption').hidden = open;
-  if (open) $('#fpCaptionInput').focus();
+  if (open) {
+    $('#fpPrivateInput').checked = !!currentPhoto.private;
+    $('#fpCaptionInput').focus();
+  }
 });
 $('#fpEditCancel').addEventListener('click', () => {
   sfx.tick();
@@ -1216,16 +1292,7 @@ $('#fpEditForm').addEventListener('submit', async e => {
   const title = $('#fpTitleInput').value.trim();
   const caption = $('#fpCaptionInput').value.trim();
   try {
-    const r = await fetch(`api/photos/${encodeURIComponent(photo.id)}/meta`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, caption }),
-    });
-    if (!r.ok) {
-      const data = await r.json().catch(() => null);
-      return toast(data?.error || '저장 실패');
-    }
-    const saved = await r.json();
+    const saved = await savePhotoMeta(photo, { title, caption, private: $('#fpPrivateInput').checked });
     Object.assign(photo, { title: saved.title, caption: saved.caption });
     if (photo === currentPhoto && flip.isInspecting) {
       $('#flipTitle').textContent = photo.title;
@@ -1236,7 +1303,7 @@ $('#fpEditForm').addEventListener('submit', async e => {
     sfx.chime();
     renderPhotos();
     toast('저장 완료');
-  } catch { toast('저장 실패'); }
+  } catch (err) { toast(err.message || '저장 실패'); }
 });
 
 // Comment submit inside Flip 3D right panel
@@ -1291,13 +1358,13 @@ $('#fpSlideBtn').addEventListener('click', () => {
   sfx.click();
   openViewer(flip.current(), true, flipList);
 });
-// Photos belong to the profile that uploaded them; only that profile may edit or delete them.
+// Owners and admins can edit and delete uploads.
 // Built-in and older owner-less photos can be edited and deleted by any logged-in profile.
 function canEditPhoto(photo) {
-  return !!photo && !!currentUser && (!photo.ownerId || photo.ownerId === currentUser.id);
+  return !!photo && !!currentUser && (currentUser.admin || !photo.ownerId || photo.ownerId === currentUser.id);
 }
 function canDeletePhoto(photo) {
-  return !!photo && !!currentUser && (!photo.ownerId || photo.ownerId === currentUser.id);
+  return !!photo && !!currentUser && (currentUser.admin || !photo.ownerId || photo.ownerId === currentUser.id);
 }
 async function deletePhoto(photo) {
   if (!canDeletePhoto(photo)) { toast('내가 올린 사진만 삭제할 수 있습니다'); return false; }
@@ -1340,6 +1407,17 @@ const viewer = (() => {
   function play(on) { root.classList.toggle('playing', on); clearInterval(timer); if (on) timer = setInterval(() => show(i + 1), 3200); }
   function open(n, slideshow, l) { list = l; root.hidden = false; show(n, true); play(!!slideshow); $('#pvClose').focus(); }
   function close() { play(false); root.hidden = true; if (flip.isOpen) { flip.update(flipList); $('#flip').focus(); } }
+  function sync(syncList) {
+    const id = list[i]?.id;
+    list = syncList(list);
+    const index = list.findIndex(photo => photo.id === id);
+    for (const img of [A, B]) {
+      img.onload = null;
+      img.removeAttribute('src');
+    }
+    if (index < 0) return close();
+    show(index, true);
+  }
   $('#pvPrev').onclick = () => { sfx.tick(); show(i - 1); };
   $('#pvNext').onclick = () => { sfx.tick(); show(i + 1); };
   $('#pvPlay').onclick = () => { sfx.click(); play(!root.classList.contains('playing')); };
@@ -1370,9 +1448,36 @@ const viewer = (() => {
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') show(i - 1);
     else if (e.key === ' ') { e.preventDefault(); play(!root.classList.contains('playing')); }
   }, true);
-  return { open, close };
+  return { open, close, sync };
 })();
 function openViewer(i, slideshow = false, list = photos) { if (list.length) viewer.open(i, slideshow, list); }
+
+function syncPhotoViews(previous) {
+  if (!previous) return; // A newer fetch superseded this one.
+  const byId = new Map(photos.map(photo => [photo.id, photo]));
+  const syncList = list => list === previous ? photos : list.map(photo => byId.get(photo.id)).filter(Boolean);
+  if (flip.isOpen) {
+    const index = flip.current();
+    const id = flipList[index]?.id;
+    flipList = syncList(flipList);
+    const next = flipList.findIndex(photo => photo.id === id);
+    if (next < 0) {
+      flip.close();
+      $('#flip').hidden = true;
+    } else if (next !== index) {
+      flip.show(flipList, next, flip.isInspecting);
+    } else {
+      flip.update(flipList);
+    }
+  }
+  if (!flip.isInspecting) {
+    currentPhoto = null;
+    commentReqSeq++;
+    $('#fpComments').replaceChildren();
+  }
+  if (!$('#viewer').hidden) viewer.sync(syncList);
+  if (plaza.isOpen) plaza.refresh();
+}
 
 /* ============================================================ guestbook */
 async function loadGuestbook() {
@@ -1411,7 +1516,7 @@ function setProfile(src, persistServer = false) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ avatar: next }),
     }).then(r => r.ok ? r.json() : null).then(data => {
-      if (data?.user) {
+      if (data?.user && data.user.id === currentUser?.id) {
         currentUser = data.user;
         window.__aeroUser = currentUser;
         window.dispatchEvent(new CustomEvent('aero-auth-change', { detail: { user: currentUser } }));
@@ -1943,6 +2048,7 @@ document.addEventListener('click', async e => {
 function setCurrentUser(user) {
   const prev = currentUser;
   currentUser = user || null;
+  const authChanged = (prev?.id || null) !== (currentUser?.id || null);
   window.__aeroUser = currentUser;
 
   const titleEl = $('#profileWinTitle');
@@ -1950,6 +2056,8 @@ function setCurrentUser(user) {
 
   $('#profileGuestView').hidden = !!currentUser;
   $('#profileUserView').hidden = !currentUser;
+  const ddayEl = $('#gDday');
+  if (ddayEl) ddayEl.hidden = !currentUser;
   pictoChat.setUser(currentUser);
   if (currentUser) { if (prev?.id !== currentUser.id) startInboxWatch(); }
   else stopInboxWatch();
@@ -1988,17 +2096,30 @@ function setCurrentUser(user) {
     clearAdminVisits();
   }
 
-  if (currentPhoto) {
-    $('#fpDeleteBtn').hidden = !canDeletePhoto(currentPhoto);
-    $('#fpEditBtn').hidden = !canEditPhoto(currentPhoto);
-    if (!canEditPhoto(currentPhoto)) { $('#fpEditForm').hidden = true; $('#fpCaption').hidden = false; }
+  if (authChanged) finishUploadPrompt?.(null);
+  if (authChanged && !currentUser) {
+    // Remove private content immediately, even while the guest request is in flight.
+    const previous = photos;
+    photos = photos.filter(photo => !photo.private);
+    for (const img of $$('#gSlides img')) {
+      img.onload = null;
+      img.removeAttribute('src');
+    }
+    plazaFeed = plazaFeed.filter(entry => !entry.photoId);
+    renderPhotos();
+    refreshAllTiles();
+    syncPhotoViews(previous);
   }
-  // Internet Explorer needs a profile: close it on logout. Admin-only delete buttons follow the role.
+  if (authChanged || booted) loadPhotos().then(syncPhotoViews);
+  // Internet Explorer and Plaza need a profile: close them on logout. Admin-only delete buttons follow the role.
   if (!currentUser && (!wins.ie6?.hidden || minimized.has('ie6'))) closeWin('ie6');
-  if (booted) {
-    loadGuestbook();
-    if (currentPhoto) renderFlipPanel(currentPhoto, currentPhotoIdx);
+  if (!currentUser) {
+    plazaProfiles = [];
+    pictoFeed = [];
+    plazaFeed = [];
+    if (plaza.isOpen) plaza.close();
   }
+  if (booted) loadGuestbook();
   window.dispatchEvent(new CustomEvent('aero-auth-change', { detail: { user: currentUser } }));
 }
 
@@ -2523,12 +2644,20 @@ let plazaFeed = [];
 let pictoFeed = [];
 let plazaProfiles = [];
 async function loadPlazaFeed() {
+  if (!currentUser) {
+    plazaProfiles = [];
+    pictoFeed = [];
+    plazaFeed = [];
+    return;
+  }
+  const userId = currentUser.id;
   const [comments, pcFeed, gb, profData] = await Promise.all([
     fetch('api/photo-comments').then(r => r.ok ? r.json() : []).catch(() => []),
     fetch('api/pictochat-feed').then(r => r.ok ? r.json() : []).catch(() => []),
     fetch('api/guestbook').then(r => r.ok ? r.json() : []).catch(() => []),
     fetch('api/profiles/mii').then(r => r.ok ? r.json() : { profiles: [] }).catch(() => ({ profiles: [] })),
   ]);
+  if (userId !== currentUser?.id) return;
   plazaProfiles = Array.isArray(profData?.profiles) ? profData.profiles : [];
   pictoFeed = Array.isArray(pcFeed) ? pcFeed : [];
   plazaFeed = [comments, pictoFeed, gb].flatMap(x => Array.isArray(x) ? x : []).map(entry => ({
@@ -2554,8 +2683,10 @@ const plaza = createPlaza({
   onClose: () => { const m = $('#miiMaker'); if (m) m.hidden = true; setTimeout(syncShell, 0); },
 });
 async function openPlaza() {
+  if (!requireLogin('광장은 승인된 프로필로 로그인해야 들어갈 수 있습니다')) return;
   sfx.open();
   await loadPlazaFeed();
+  if (!currentUser) return;
   plaza.open(); syncShell();
 }
 
@@ -2570,7 +2701,6 @@ function toast(title) {
 setWallpaper(currentWall().id);
 setPage(store.get('page', 0), { instant: true });
 initAuth();
-loadPhotos();
 loadGuestbook();
 booted = true;
 addEventListener('resize', () => { m.rendered = null; });
